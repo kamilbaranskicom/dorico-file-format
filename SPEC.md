@@ -598,6 +598,23 @@ Instruments carry `standardRange` and `advancedRange` at concert pitch (B♭ cla
 transposition interval whose diatonic number counts like interval names (2 = second, 5 = fifth,
 8 = octave).
 
+### PLY-5 · Vertical score order lives in `scorePlayerGroups`
+`Confirmed` · 6.1.10–6.2.40; write tests 6.2.40 · fixture: F08 · check `PLY-5` · repro: yes
+
+`kScore/scorePlayerGroups/array/scorePlayerGroup` stores the Setup-mode player list and controls the vertical
+stave order of any layout whose `useCustomPlayerOrder` is `"false"` (including the Full Score). The ungrouped
+root group has `groupID = "-1"`, `insertionIndex = "0"`, and a comma-separated `playerIDs` attribute (e.g.
+`"0,2,1"`). Named player groups (such as a vocal group with `groupID = "1"`) carry their own comma-separated
+`playerIDs` and a 0-based `insertionIndex` giving the position in the `groupID = "-1"` list at which the group
+is inserted. Reordering `Full score`'s `layoutPlayers/array` alone does not change stave order in exported
+PDFs while `useCustomPlayerOrder` is `"false"`; reordering `scorePlayerGroup/playerIDs` (and updating each
+named group's `insertionIndex`) immediately reorders the staves in Dorico's exported Full Score PDF, with no
+errors in `application.log` (6.2.40).
+
+*Verify:* run `experiments/run.py --write out --only PLY-5 fixtures/F08-chords.dorico`, open the written copy
+in Dorico, and check that the Full Score staves appear in reversed order (`Double Bass`, `Violin`, `Piano`)
+with no errors in `application.log`.
+
 ### KIT-1 · Kit notes are in each piece's voice stream with pitch 71
 `Confirmed` · write tests 6.2.40 · fixture: F07 · check `KIT-1` · repro: pending
 
@@ -697,6 +714,18 @@ layout/spacingAdjustments/
 47–50 at a 2-bar system's start position narrowed that system to half page width in Dorico's exported PDFs,
 with no errors in `application.log`.
 
+### LAY-8 · Layout list order and `layoutNumber` prefix
+`Confirmed` · 6.2.40 · fixture: F08 · check `LAY-8` · repro: yes
+
+The order of `layout` records inside `kScore/layouts/array` sets the layout list order in Setup mode, and each
+layout's `layoutNumber` attribute (a positive integer string) sets the number used by `{@layoutNumber@}` tokens
+and by Dorico's Print/Export PDF filename prefix (e.g. `[01 Full score].pdf`, `[02 Flute].pdf`). Reordering
+`layouts/array` and assigning explicit `layoutNumber` values opened without errors in `application.log`
+(6.2.40) and exported PDFs with the exact new numeric prefixes in the new order.
+
+*Verify:* run `experiments/run.py --write out --only LAY-8 fixtures/F08-chords.dorico`, open in Dorico, and
+export PDFs; filenames carry the assigned numbers (`01`, `10`, `20`, `30`) in the reordered sequence.
+
 ### INFO-1 · Project Info
 `Confirmed` · 6.1.10–6.2.40; write test 6.2.40 · fixture: F02 · check `INFO-1` · repro: pending
 
@@ -775,6 +804,39 @@ open, export PDFs, compare the chord text of the parts (`pdftotext`).
 kMajor`, `interval k13`, alteration `kAltered` 11 `kSharp`; Bsus4(9): `quality kNoThird`, `interval k9`,
 alteration `kSuspended` 4. Seen in corpus K.
 
+### CHORD-5 · Slash chords (`alteredBass`), `kMaj7`, and direct chord insertion
+`Confirmed` · 6.2.40 · fixture: F08 · check `CHORD-5` · repro: yes
+
+An alternate (slash-chord) bass note is stored as a sibling of `root` inside `chordSymbolData/primaryChord`:
+`alteredBass` with `noteName` (`"E"`, `"F"`, …) and `accidentalType` (`"kNatural"`, `"kSharp"`, `"kFlat"`, …).
+Major-seventh chords use `quality = "kMajor"` and `interval = "kMaj7"`. Inserting new
+`ChordSymbolEventDefinition` records directly into the flow's `kGlobalTimebaseStream` block `events` list
+(sorted by rational `position`, fresh `eventID`, empty `playedPrimaryPitches` and `playedSecondaryPitches`)
+opened without errors in `application.log` (6.2.40) and engraved natively in exported PDFs, including Dorico's
+automatic abbreviation of consecutive same-root slash chords (e.g. `G/B` followed by `G/A` engraved as `/A`).
+
+*Verify:* run `experiments/run.py --write out --only CHORD-5 fixtures/F08-chords.dorico`, open in Dorico, and
+export PDFs; the inserted `C/E` and `Fmaj7` symbols appear cleanly with no log errors.
+
+---
+
+## 15. Dynamics (`DYN`)
+
+### DYN-1 · Dynamic group events in staff streams
+`Confirmed` · 6.2.40 · fixture: — · check `DYN-1` · repro: pending
+
+Dynamics on a staff are stored as `DynamicGroupEventDefinition` records (`position`, `dynamicGroupID`) in that
+player's `kInstrumentStaveStream` block, pointing to a `DynamicGroupElementDefinition` (`elementID`,
+`referencingEventIDs`, `intensity`, `subito`) in the flow's element tables. Shifting a
+`DynamicGroupEventDefinition`'s rational `position` within its block (keeping the block's `events` sorted by
+`position`, TIME-6) moves the dynamic horizontally on that staff without affecting other staves sharing the
+same group element. *Verified (6.2.40):* shifting woodwind `DynamicGroupEventDefinition` records by `+1/2`
+quarter (from beat 1 to the second eighth) moved the printed `f` to the second eighth in exported PDFs, with
+no errors in `application.log`.
+
+*Verify:* shift a `DynamicGroupEventDefinition`'s `position` by `+1/2` in a score with dynamics (re-sorting
+the block's `events`), open in Dorico, and confirm the dynamic moves to the off-beat in the exported PDF.
+
 ## Property index
 
 | ID | Status | Versions | Fixture | Repro |
@@ -833,6 +895,7 @@ alteration `kSuspended` 4. Seen in corpus K.
 | PLY-2 | Confirmed | 6.2.31, 6.2.40 | F08 | yes |
 | PLY-3 | Observed / Hypothesis | 6.1.10–6.2.40 | F02 | pending |
 | PLY-4 | Observed | 6.1.10–6.2.40 | F03 | pending |
+| PLY-5 | Confirmed | 6.1.10–6.2.40 | F08 | yes |
 | KIT-1 | Confirmed | 6.2.40 | F07 | pending |
 | KIT-2 | Observed | 6.2.40 | F07 | pending |
 | LAY-1 | Observed | 6.1.10–6.2.40 | F02 | pending |
@@ -842,6 +905,7 @@ alteration `kSuspended` 4. Seen in corpus K.
 | LAY-5 | Observed | 6.2.40 | F02 | pending |
 | LAY-6 | Observed | 6.2.40 | — | pending |
 | LAY-7 | Confirmed | 6.2.40 | F02 | pending |
+| LAY-8 | Confirmed | 6.2.40 | F08 | yes |
 | LIB-1 | Confirmed / Observed | 6.1.10–6.2.40 | any | pending |
 | INFO-1 | Confirmed | 6.1.10–6.2.40 | F02 | pending |
 | LIB-2 | Observed | 6.1.10–6.2.40 | any | pending |
@@ -850,6 +914,8 @@ alteration `kSuspended` 4. Seen in corpus K.
 | CHORD-2 | Confirmed | 6.2.40 | F08 | yes |
 | CHORD-3 | Confirmed | 6.2.40 | F08 | yes |
 | CHORD-4 | Observed | 6.2.40 | — | pending |
+| CHORD-5 | Confirmed | 6.2.40 | F08 | yes |
+| DYN-1 | Confirmed | 6.2.40 | — | pending |
 
 ## Open questions
 

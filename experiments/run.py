@@ -458,6 +458,23 @@ def _(c):
     return str(vis)
 
 
+@check("PLY-5")
+def _(c):
+    d = c.doc()
+    sp_ids = [d.get(p, "playerID") for p in d.children(d.child(d.child(d.root, "scorePlayers"), "array"))]
+    spg = d.child(d.root, "scorePlayerGroups")
+    expect(spg is not None, "no scorePlayerGroups")
+    groups = d.children(d.child(spg, "array"))
+    expect(any(d.get(g, "groupID") == "-1" for g in groups), "no ungrouped root group (-1)")
+    seen = []
+    for g in groups:
+        pids = [x.strip() for x in (d.get(g, "playerIDs") or "").split(",") if x.strip()]
+        seen.extend(pids)
+    expect(len(seen) == len(set(seen)), "duplicate playerIDs across scorePlayerGroups: %s" % seen)
+    expect(set(seen) == set(sp_ids), "scorePlayerGroups %s != scorePlayers %s" % (seen, sp_ids))
+    return "%d group(s), %d players" % (len(groups), len(seen))
+
+
 @check("CHORD-1", fixtures=["F08"])
 def _(c):
     d = c.doc()
@@ -469,6 +486,35 @@ def _(c):
     got = [(d.get(e, "position"), first(e, "noteName"), first(e, "quality"), first(e, "interval")) for e in ev]
     expect(got == [("0", "C", "kMajor", "kNone"), ("4", "G", "kMajor", "k7")], "chord symbols %s" % got)
     return str(got)
+
+
+@check("CHORD-5", fixtures=["F08"])
+def _(c):
+    d = c.doc()
+    evs = d.find("ChordSymbolEventDefinition")
+    expect(evs, "no ChordSymbolEventDefinition")
+    slash_cnt = 0
+    for e in evs:
+        pc = d.child(d.child(e, "chordSymbolData"), "primaryChord")
+        expect(pc is not None and d.child(pc, "definition") is not None and d.child(pc, "root") is not None,
+               "malformed primaryChord")
+        ab = d.child(pc, "alteredBass")
+        if ab is not None:
+            expect(d.get(ab, "noteName") and d.get(ab, "accidentalType"), "incomplete alteredBass")
+            slash_cnt += 1
+    return "%d chord(s), %d slash" % (len(evs), slash_cnt)
+
+
+@check("DYN-1")
+def _(c):
+    d = c.doc()
+    evs = d.find("DynamicGroupEventDefinition")
+    if not evs:
+        raise Skip("no DynamicGroupEventDefinition in this file")
+    els = {d.get(x, "elementID") for x in d.find("DynamicGroupElementDefinition")}
+    missing = [d.get(e, "dynamicGroupID") for e in evs if d.get(e, "dynamicGroupID") not in els]
+    expect(not missing, "dangling dynamicGroupIDs: %s" % missing[:10])
+    return "%d dynamic events -> %d elements" % (len(evs), len(els))
 
 
 @check("TREE-3")
@@ -545,6 +591,20 @@ def _(c):
     if not found:
         raise Skip("no systemIndents in this file")
     return "%d indents: %s" % (len(found), found[:4])
+
+
+@check("LAY-8")
+def _(c):
+    d = c.doc()
+    lays = d.children(d.child(d.child(d.root, "layouts"), "array"))
+    expect(lays, "no layouts")
+    nums = []
+    for l in lays:
+        num = d.get(l, "layoutNumber")
+        expect(num is not None and num.isdigit() and int(num) >= 1, "bad layoutNumber %r" % num)
+        expect(d.get(l, "useCustomPlayerOrder") in ("true", "false"), "missing useCustomPlayerOrder")
+        nums.append("%s:%s" % (num, d.get(l, "layoutName")))
+    return ", ".join(nums[:6])
 
 
 @check("INFO-1")
@@ -709,6 +769,62 @@ def _(c, out):
     ]]
     d.save(out)
     return "Full score system 1 is narrowed on the right by 20 spaces; no log errors."
+
+
+@write("PLY-5", fixtures=["F08"])
+def _(c, out):
+    d = c.doc()
+    groups = d.children(d.child(d.child(d.root, "scorePlayerGroups"), "array"))
+    root_g = next(g for g in groups if d.get(g, "groupID") == "-1")
+    pids = [x.strip() for x in d.get(root_g, "playerIDs").split(",") if x.strip()]
+    d.set(root_g, "playerIDs", ",".join(reversed(pids)))
+    d.save(out)
+    return "Full score staves appear in reversed order (Double Bass at top, Piano at bottom); no log errors."
+
+
+@write("LAY-8", fixtures=["F08"])
+def _(c, out):
+    d = c.doc()
+    arr = d.child(d.child(d.root, "layouts"), "array")[3]
+    # Keep Full score first, reverse the part layouts, and assign explicit layoutNumbers
+    arr[1:] = list(reversed(arr[1:]))
+    for l, num in zip(arr, ("1", "10", "20", "30")):
+        d.set(l, "layoutNumber", num)
+    d.save(out)
+    return "Part layouts are reversed in Setup and export with filename prefixes 01, 10, 20, 30; no log errors."
+
+
+@write("CHORD-5", fixtures=["F08"])
+def _(c, out):
+    d = c.doc()
+    f = flows(d)[0]
+    tb = [sid for sid, t in streams(d, f).items() if t == "kGlobalTimebaseStream"][0]
+    block = blocks_of(d, f)[tb][0][1]
+    ev_list = d.list_of(block, "events")
+    tpl = next(e for e in ev_list if d.name(e) == "ChordSymbolEventDefinition")
+    next_id = d.max_id("eventID") + 1
+    for pos_str, root_n, qual, iv, bass_n in (("2", "C", "kMajor", "kNone", "E"), ("6", "F", "kMajor", "kMaj7", None)):
+        node = d.clone(tpl)
+        d.set(node, "eventID", str(next_id)); next_id += 1
+        d.set(node, "position", pos_str)
+        for x in d.walk(node):
+            if x[0] == "l" and d.name(x) in ("entries", "playedPrimaryPitches", "playedSecondaryPitches"):
+                x[0], x[2] = "e", 0
+                del x[3]
+        pc = d.child(d.child(node, "chordSymbolData"), "primaryChord")
+        de = d.child(pc, "definition")
+        d.set(de, "quality", qual)
+        d.set(de, "interval", iv)
+        d.set(d.child(pc, "root"), "noteName", root_n)
+        d.set(d.child(pc, "root"), "accidentalType", "kNatural")
+        if bass_n:
+            pc[3].append(d.Node("alteredBass", [d.A("noteName", bass_n), d.A("accidentalType", "kNatural")]))
+        idx = 0
+        while idx < len(ev_list) and Fraction(d.get(ev_list[idx], "position") or "0") <= Fraction(pos_str):
+            idx += 1
+        ev_list.insert(idx, node)
+    d.save(out)
+    return "Exported PDFs show C/E at beat 3 of bar 1 and Fmaj7 at beat 3 of bar 2; no log errors."
 
 
 # ------------------------------------------------------------------------------------------- main
