@@ -11,7 +11,12 @@ it in a form that can be **checked again** on any Dorico version:
 - every property names the **Dorico versions** it was checked in;
 - **fixtures**, minimal projects made from scratch, let anyone repeat the experiments.
 
-Tools built on this knowledge live in a separate repository, **dorico-bridge**.
+Tools built on this knowledge live in a separate repository, **dorico-bridge**; it can also teach itself new
+properties by watching you do something once in Dorico, and send them here as a pull request.
+
+**Help wanted.** Every Dorico user can check the properties on their version (`experiments/run.py`) or add
+new ones; see [CONTRIBUTING.md](CONTRIBUTING.md). Only the format is shared, never anyone's music: no real
+titles, names, lyrics or projects, only fixtures made from recipes and anonymized.
 
 ## Contents
 
