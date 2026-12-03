@@ -637,8 +637,8 @@ Every `layout/layoutOptions` holds the whole Layout Options dialog for that layo
 `barNumberLayoutOptions` (`barNumberFrequency` `kEverySystem` | `kEveryBar` | `kEveryNBars` with
 `barNumberInterval`, `barNumberPlacement`, `barNumberEnclosureType`, ...), `pageSizeAndMarginOptions`,
 `pageNumberOptions`, `barlineLayoutOptions`, `staffLabelLayoutOptions`, `verticalStaveGapOptions`,
-`verticalJustificationOptions` (`justificationThreshold`, `staveGapJustificationThreshold` — percentage
-thresholds for vertical page justification), plus single
+`verticalJustificationOptions` (`justificationThreshold`, `staveGapJustificationThreshold`: thresholds for
+vertical justification; their unit is not verified yet), plus single
 values such as `defaultSpaceSize` and `pagePairSetEntityID`. Defaults for new layouts are in
 `scoreOptions/defaultLayoutOptionsMap`. *Verified:* changing `barNumberFrequency` of F02's full score from
 `kEverySystem` to `kEveryBar` in the file made Dorico show the bar number of bar 2 in the exported PDF, with
@@ -836,6 +836,7 @@ alteration `kSuspended` 4. Seen in corpus K.
 | KIT-2 | Observed | 6.2.40 | F07 | pending |
 | LAY-1 | Observed | 6.1.10–6.2.40 | F02 | pending |
 | LAY-2 | Confirmed | 6.2.31 | F06 | pending |
+| LAY-7 | Confirmed | 6.2.40 | F02 | pending |
 | LIB-1 | Confirmed / Observed | 6.1.10–6.2.40 | any | pending |
 | LIB-2 | Observed | 6.1.10–6.2.40 | any | pending |
 | LIB-3 | Confirmed / Hypothesis | 6.2.31 | — | pending |
