@@ -1,0 +1,704 @@
+# Dorico project file format (`.dorico`): specification
+
+Unofficial technical description of the project files written by Steinberg Dorico. It was produced by
+reading project files, writing modified copies, and watching what Dorico does with them. It is not based on
+Steinberg code or documentation.
+
+The specification is a list of **properties**. Each property is one testable claim about the format and has:
+
+- an **ID** (`ENC-4`, `CUE-2`, …). IDs are never reused or renumbered;
+- a **status**: Confirmed, Observed or Hypothesis (defined below);
+- the **Dorico versions** in which it was checked;
+- a **verification method**: how anyone can check the claim again;
+- the **fixture** (minimal test project in [`fixtures/`](fixtures/)) and the **check** in
+  [`experiments/`](experiments/) that reproduce it, where they exist.
+
+Start with [README.md](README.md) for the scope, the principles and how to run the experiments.
+
+## Status levels
+
+| Status | Meaning | What would change it |
+|---|---|---|
+| **Confirmed** | Tested by a controlled experiment. We predicted an outcome, changed one thing (in a file, or in Dorico), and the predicted outcome happened: the file opened without errors in `application.log` and the engraved or saved result matched. | One failed repetition on any version: the property is marked *Broken in x.y.z* and re-examined. |
+| **Observed** | True in every file we examined. Never contradicted, but never tested by changing it. | One counter-example. |
+| **Hypothesis** | Our interpretation. It fits the data, but rests on few cases or on no experiment. Treat it as a guess. | Any experiment. |
+
+**Public reproduction.** Most properties were first established on a private corpus (below). A property
+counts as publicly reproduced when its check passes on a fixture in this repository. Each entry says
+`repro: yes` or `repro: pending`. The [property index](#property-index) lists both.
+
+## Evidence base
+
+| Name | What it is |
+|---|---|
+| **Corpus K** | 150 project files of one orchestral project (10 pieces, about 40 players each, and their revisions). Created in Dorico 6.0.22 or 6.1.10; last saved by Dorico **6.1.10** (20 files), **6.2.30** (1), **6.2.31** (44) and **6.2.40** (85). Dorico Pro, macOS. Private (copyrighted music); not published. Some later revisions were written by our tools and then opened in Dorico. |
+| **Run R1** | `experiments/run.py` on 135 corpus-K files (70 last saved by 6.2.40, 44 by 6.2.31, 1 by 6.2.30, 20 by 6.1.10), 3 December 2026: CONT-1, CONT-3, ENC-1, ENC-3, ENC-4, ENC-6, ENC-7, ENC-8, ENC-9, TREE-7 passed on all 135; TREE-4 on 95 (see TREE-4). |
+| **Write tests W** | About 30 edits of corpus-K files, written with the reference implementation, opened in Dorico Pro 6.2.31 / 6.2.40 on macOS, checked in `application.log` and in exported PDFs. November–December 2026. |
+| **Fixtures F** | Minimal projects made from scratch for this repository; see [`fixtures/README.md`](fixtures/README.md). |
+
+"Versions" below lists the `lastSavedVersion` values of the files a property was checked on. For write
+tests it lists the Dorico version that opened the written file.
+
+## Conventions
+
+- Byte values are hexadecimal. Integers are little-endian. **LEB128** means unsigned LEB128.
+- Paths in the tree are written `kScore/flows/array/flow`, using the key names of the records.
+- *Positions* and *durations* are in quarter notes unless stated otherwise.
+
+---
+
+## 1. Container (`CONT`)
+
+### CONT-1 · A `.dorico` file is a ZIP archive
+`Confirmed` · versions 6.1.10–6.2.40 · fixture: any · check `CONT-1` · repro: pending
+
+The file is a standard ZIP archive with deflate-compressed members. Members seen in every file:
+`META-INF/container.xml`, `score.dtn`, `scorelibrary.dtn`, `supplementary_data/scoreinfo/scoreinfo.xml`.
+Usually also present: `supplementary_data/vstaudioengine/enginedata`, `supplementary_data/workspace/workspace.xml`,
+`supplementary_data/preview/preview.pdf`, `supplementary_data/preview/preview.png`, and other XML files under
+`supplementary_data/`.
+
+*Verify:* open with any ZIP tool (`unzip -l`). Confirmed because rewritten archives (W) open in Dorico.
+
+### CONT-2 · `container.xml` names `score.dtn` as the root file
+`Observed` · 6.1.10–6.2.40 · fixture: any · check `CONT-2` · repro: pending
+
+`META-INF/container.xml` is an OCF-style container with
+`rootfile full-path="score.dtn" media-type="application/vnd.steinberg.dorico-project"`.
+
+*Verify:* read the XML.
+
+### CONT-3 · `scoreinfo.xml` records the Dorico version
+`Observed` · 6.1.10–6.2.40 · fixture: any · check `CONT-3` · repro: pending
+
+`supplementary_data/scoreinfo/scoreinfo.xml` is plain XML with title, composer, lyricist, arranger and
+other credits, player names, creation and save dates, and the elements `createdVersion` and
+`lastSavedVersion` (for example `6.1.10`, `6.2.40`).
+
+*Verify:* read the XML; save a project in a known Dorico version and compare `lastSavedVersion` with
+*Dorico › About*.
+
+### CONT-4 · No checksums or signatures
+`Confirmed` · write tests in 6.2.31, 6.2.40 · fixture: F02 · check `CONT-4` (manual step) · repro: pending
+
+Replacing `score.dtn` and/or `scorelibrary.dtn` with different content, and copying every other member
+unchanged, gives a file that Dorico opens normally. Nothing else in the archive refers to the bytes of the
+`.dtn` members.
+
+*Verify:* change one attribute value (for example a player name), rewrite the archive, open it in Dorico.
+The changed value appears and `application.log` shows no error.
+
+### CONT-5 · Previews are not updated by external edits
+`Observed` · 6.2.31 · fixture: F02 · check none · repro: pending
+
+`preview.pdf` and `preview.png` are written by Dorico on save. After an external edit they show the old
+state until Dorico saves the project again. Dorico does not use them when opening.
+
+*Verify:* edit a fixture externally, compare the preview with the opened project, save in Dorico, compare
+again.
+
+### CONT-6 · Member compression should be preserved
+`Hypothesis` · — · fixture: — · check none · repro: pending
+
+We always kept each member's original compression method when rewriting the archive. We have not tested
+whether Dorico accepts, for example, a stored (uncompressed) `score.dtn`.
+
+*Verify:* rewrite a fixture with `score.dtn` stored, open it in Dorico.
+
+---
+
+## 2. Binary encoding of `.dtn` (`ENC`)
+
+`score.dtn` and `scorelibrary.dtn` use the same encoding.
+
+```
+offset 0   8 bytes   header
+           u32       key count K
+           K × cstr  key table      NUL-terminated UTF-8
+           u32       value count V
+           V × cstr  value table    NUL-terminated UTF-8
+           u32       record count R
+           R records                until end of file
+```
+
+### ENC-1 · Fixed header
+`Observed` · 6.1.10–6.2.40, 300 members · fixture: any · check `ENC-1` · repro: pending
+
+The first 8 bytes are always `04 00 00 00 01 00 00 00`. They contain no length or checksum. Their meaning
+(possibly a format or endianness marker) is unknown.
+
+*Verify:* read the first 8 bytes of both members.
+
+### ENC-2 · String tables
+`Confirmed` · 6.1.10–6.2.40 · fixture: any · check `ENC-2` · repro: pending
+
+After the header: a u32 count and that many NUL-terminated UTF-8 strings (the **key table**: element and
+attribute names), then a u32 count and that many NUL-terminated strings (the **value table**). Keys are
+unique. Values are deduplicated in files Dorico saved.
+
+*Verify:* parse the tables; the record section must start exactly where they end (checked by ENC-9).
+
+### ENC-3 · Value 0 is the empty string
+`Observed` · 6.1.10–6.2.40 · fixture: any · check `ENC-3` · repro: pending
+
+Entry 0 of the value table is `""`. Records with no value point to it.
+
+### ENC-4 · Record layout
+`Confirmed` · 6.1.10–6.2.40, write tests 6.2.31/6.2.40 · fixture: any · check `ENC-4` · repro: pending
+
+After the u32 record count come the records. Each is one **type byte** followed by LEB128 fields. With `T`
+the file's base type byte (ENC-5), arithmetic mod 256:
+
+| Kind | Type byte | Fields | Meaning |
+|---|---|---|---|
+| attribute | `T−2` | key, value | leaf, `key = values[value]` |
+| empty | `T−1` | key, z | node or list without children |
+| node | `T` | key, z, n, n × child id | record with named children |
+| list | `T+1` | key, z, n, n × child id | record with ordered children |
+
+`key` indexes the key table, `value` the value table, child ids index the records (ENC-8).
+
+*Verify:* parse a file; the parse must consume the file exactly and produce R records (ENC-9). Confirmed
+because files written with this layout open in Dorico (W).
+
+### ENC-5 · The base type byte `T` differs between members
+`Observed` · 6.1.10–6.2.40, 300 members · fixture: any · check `ENC-5` · repro: pending
+
+`T` is the type byte of record 0 (the root node). It differs between files and between `score.dtn` and
+`scorelibrary.dtn` of the same project. 26 different values were seen for `score.dtn` saved by 6.2.31
+alone. Readers must take `T` from the first record. Writers that reuse the file's own `T` produce files
+Dorico accepts (W).
+
+*Verify:* print the first record's type byte for several files.
+
+### ENC-6 · `T ≡ 2 (mod 4)`
+`Observed` (pattern) / `Hypothesis` (interpretation) · 6.1.10–6.2.40, 300 members · fixture: any · check `ENC-6` · repro: pending
+
+Every `T` seen ends in binary `10` (values such as `0a`, `0e`, `16`, `3a`, `92`, `f6`). So the two low bits
+of a type byte give the record kind: `00` attribute, `01` empty, `10` node, `11` list.
+*Hypothesis:* the upper six bits are a per-file value with no meaning for the structure, and a reader can
+decode kinds from the low two bits alone.
+
+*Verify:* collect `T` over many files and test `T % 4 == 2`. To test the hypothesis, write a fixture with a
+different `T` of the same form (for example `T + 4`) and open it in Dorico.
+
+### ENC-7 · The `z` field is zero
+`Observed` · 6.1.10–6.2.40 · fixture: any · check `ENC-7` · repro: pending
+
+The field after the key of empty, node and list records was 0 in every record seen. Its meaning is unknown.
+Writers copy it unchanged.
+
+### ENC-8 · Record ids are depth-first pre-order positions
+`Confirmed` · 6.1.10–6.2.40, write tests 6.2.31/6.2.40 · fixture: any · check `ENC-8` · repro: pending
+
+A record's id is its index in the record list; the root is 0. Records are stored in depth-first pre-order:
+each node is followed by its first child's whole subtree, then the second child's, and so on. Child ids
+always point forward.
+
+*Verify:* walk the tree from record 0 in pre-order and compare the visiting order with the ids (checked on
+a project of 640 000 records). Confirmed because trees renumbered this way after insertions open in Dorico (ENC-10).
+
+### ENC-9 · Byte-identical round trip
+`Confirmed` · 6.1.10–6.2.40, 135 files (R1) · fixture: any · check `ENC-9` · repro: pending
+
+Parsing a member and serialising it again with the same tables, `T` and records gives exactly the original
+bytes. This is the first check to run on files from a new Dorico version.
+
+*Verify:* `python3 reference/dorico_dtn.py check FILE.dorico`.
+
+### ENC-10 · Records can be inserted and removed
+`Confirmed` · write tests 6.2.31/6.2.40 · fixture: F02 · check `ENC-10` (manual step) · repro: pending
+
+To insert or remove records: build the tree, edit it, renumber all records in pre-order and rewrite the
+child id lists. Dorico opens the result. Thousands of records (notes, players, layouts) were added this way.
+
+*Verify:* add a system break (BRK-1) to a fixture, open it in Dorico, check the log and the layout.
+
+### ENC-11 · No value string refers to a record id
+`Observed` · write tests 6.2.31/6.2.40 · fixture: — · check none · repro: pending
+
+Renumbering records (ENC-10) has broken nothing we tested, so no value we touched stores a record id. This
+is not proven for every structure in the format.
+
+### ENC-12 · New strings can be appended to the tables
+`Confirmed` · write tests 6.2.31/6.2.40 · fixture: F02 · check `ENC-12` (manual step) · repro: pending
+
+New keys and values appended to the end of their tables are accepted. Existing indexes do not change.
+
+*Verify:* set a player name to a new unique string, which appends a value, then open the file in Dorico.
+
+---
+
+## 3. Conventions in the tree (`TREE`)
+
+### TREE-1 · Arrays
+`Observed` · 6.1.10–6.2.40 · fixture: any · check `TREE-1` · repro: pending
+
+A collection is usually a node holding one list called `array`, whose children are the items:
+`kScore/scorePlayers/array/scorePlayer`, `kScore/flows/array/flow`, `kScore/layouts/array/layout`.
+An empty collection is an *empty* record (ENC-4); it must become a list before children are added.
+
+### TREE-2 · All values are strings
+`Observed` · 6.1.10–6.2.40 · fixture: any · check `TREE-2` · repro: pending
+
+Forms seen: integers (`"52"`, `"-1"`), booleans (`"true"`, `"false"`), enum names (`"kSystemBreak"`),
+rationals (`"8"`, `"1/2"`, `"329/2"`), comma-separated id lists (`"0,2,3,5,9"`), and typed values in
+property tables: `string: "kAccent"`, `int: 78`, `double: 0.5`, `bool: true`, `null: `,
+`list: {string: "1"}`, `steamVariantList:list: {int: 44}, {int: 0}, {bool: false}`.
+
+### TREE-3 · Property tables
+`Observed` (structure) / `Hypothesis` (meaning of `context`) · 6.1.10–6.2.40 · fixture: F02 · check `TREE-3` · repro: pending
+
+Many objects have `propertyTable/entries` (a list, or an empty record when nothing is overridden). Each
+`entry` has `propertyType` (for example `kNoteSpelling`, `kCueOctaveShift`) and a typed `value`
+(TREE-2). Some entries have a `context` with `layoutIDWithFrameChainID`, `blockInstanceID` and
+`propertyOffset`. *Hypothesis:* entries with a `context` are Dorico's "local" (one layout) properties and
+entries without one are global.
+
+*Verify the hypothesis:* in a fixture, change one property locally in one part layout and once globally,
+then diff the files (`reference/dtndiff.py`).
+
+### TREE-4 · `idGenerators` hold the next free id of each kind
+`Observed` · 6.1.10–6.2.40 · fixture: any · check `TREE-4` · repro: pending
+
+`kScore/idGenerators` has one attribute per kind: `instrument`, `player`, `playerGroups`, `layout`, `flow`,
+`event`, `eventStream`, `blockInstance`, `block`, `stave`, `frameChain`, `page`, `textFlow`, `eventGroup`,
+`doodle`, `doodleGroup`. In every file Dorico saved, each counter is greater than the largest id of its kind
+(`eventID` for `event`, `streamID` for `eventStream`, and so on).
+
+Evidence: in R1 the check passed on 95 files and failed on 40. All 40 are intermediate revisions written by
+our own tools before they raised the counters (the bug that led to TREE-5); the current revision of every
+piece passes.
+
+*Verify:* compare each counter with the maximum of the matching id attribute.
+
+### TREE-5 · Counters that are too low lead to reused ids
+`Hypothesis` · — · fixture: F02 · check `TREE-5` (manual step) · repro: pending
+
+Dorico opens files whose counters are lower than ids already in use (seen in W, before writers raised
+them). *Hypothesis:* the next object created in Dorico then reuses an existing id. Writers must set each
+counter to at least the largest id + 1.
+
+*Verify:* lower `idGenerators/event` in a fixture below the largest `eventID`, open it, input one note,
+save, and look for duplicate `eventID`s.
+
+### TREE-6 · Element ids are per table
+`Observed` · 6.1.10–6.2.40 · fixture: F04 · check `TREE-6` · repro: pending
+
+`elementID`s in `flow/elementTables` are numbered within each table and have no counter in
+`idGenerators`. Writers use the table's largest id + 1.
+
+### TREE-7 · `fileVersion` per Dorico version
+`Observed` · see table · fixture: any · check `TREE-7` · repro: pending
+
+`kScore/fileVersion`:
+
+| Saved by | `fileVersion` |
+|---|---|
+| 6.1.10 | `1.1417` |
+| 6.2.30, 6.2.31 | `1.1452` |
+| 6.2.40 | `1.1456` |
+
+*Verify:* read `kScore/fileVersion` and `lastSavedVersion` (CONT-3).
+
+---
+
+## 4. Top-level map of `score.dtn` (`MAP`)
+
+### MAP-1 · Children of `kScore`
+`Observed` · 6.1.10–6.2.40 · fixture: any · check `MAP-1` · repro: pending
+
+```
+kScore
+├── fileVersion                  TREE-7
+├── layoutSortOrder
+├── idGenerators                 TREE-4
+├── info, scoreOptions
+├── library                      embedded library entities (LIB-2)
+├── scorePlayers/array/scorePlayer          PLY-*
+├── scorePlayerGroups/array/scorePlayerGroup   name, groupID, playerIDs, insertionIndex
+├── flows/array/flow                        flowID, flowName, flowPlayers, elementTables, notationOptions,
+│                                           blocks, blockInstances, eventStreams, flowInfo, …
+├── textFlows
+├── layouts/array/layout                    LAY-*
+├── playModeData                            playback (endpoints, tracks, mixer channels)
+└── playModeDataExtra, printingModeData, cycleLocators
+```
+
+---
+
+## 5. Time, streams and events (`TIME`)
+
+### TIME-1 · Positions are quarter notes from the start of the flow
+`Confirmed` · write tests 6.2.31/6.2.40 · fixture: F02, F05 · check `TIME-1` · repro: pending
+
+Positions and durations are rationals in quarter notes, counted from the start of the flow. A 4/4 bar
+is 4, a 6/8 bar is 3. Bar numbers are not stored; they follow from the time signatures (BAR-1) and
+bar-number changes (BAR-2).
+
+*Verify:* in F05, compute the position of a bar from its time signatures and compare it with the
+position of the rehearsal mark placed there. Confirmed because events written at computed positions
+(breaks, cues, notes) appeared in the predicted bars (W).
+
+### TIME-2 · Stream types
+`Observed` (catalogue) / `Confirmed` (marked rows) · 6.1.10–6.2.40 · fixture: F02, F05, F06 · check `TIME-2` · repro: pending
+
+`flow/eventStreams/array/eventStream` has `streamID`, `eventStreamType`, `blockInstanceIDs`.
+
+| `eventStreamType` | Holds |
+|---|---|
+| `kGlobalTimebaseStream` | one per flow: bar divisions, rehearsal marks*, system and frame breaks*, chord symbols, key changes, tempo |
+| `kPlayerStream` | one per player |
+| `kInstrumentStaveStream` | one per staff: cues*, dynamics, slash regions, harp pedals |
+| `kVoiceStream` | one per voice: notes*, rests, lyrics*, slurs, tuplets*, playing techniques*, glissandi, trills |
+
+\* Confirmed by writing that event type into that stream (W).
+
+### TIME-3 · Blocks and block instances
+`Observed` · 6.1.10–6.2.40 · fixture: F02 · check `TIME-3` · repro: pending
+
+A stream holds block instances (`blockInstances/array/blockInstance`: `blockInstanceID`, `blockID`,
+`streamID`, `position`). Each places a block (`blocks/array/block`: `blockID`, `parentEventStreamType`,
+`events`). An event's flow position is `instance.position + event.position`. In every file seen, each
+stream had exactly one instance at position 0. Files with several instances per stream were not seen.
+
+### TIME-4 · Staff and voice streams are mapped in `flowPlayers`
+`Confirmed` · write tests 6.2.31/6.2.40 · fixture: F06 · check `TIME-4` · repro: pending
+
+```
+flow/flowPlayers/array/flowPlayer
+  playerID, eventStreamID                          (player stream)
+  flowPlayerInstruments/flowPlayerInstrument
+    instrumentID
+    staveStreamInfos/staveStreamInfo   staveStreamID, instrumentID, nthStaveInInstrument, staveID, ossia, divisiIndex, extraStaveIndex
+    voiceStreamInfos/voiceStreamInfo   voiceStreamID, instrumentID, defaultLogicalStaveID (= staveID), voiceDirection, slashType
+```
+
+*Verify:* events written into the stream found this way appear on the expected staff (W: cues into the
+first staff of each player, drum notes into each kit piece's voice).
+
+### TIME-5 · Common event fields
+`Observed` · 6.1.10–6.2.40 · fixture: F02 · check `TIME-5` · repro: pending
+
+Every event starts with `eventID`, `position`, `secondaryPosition`, `duration`, `secondaryEndOffset`,
+`propertyTable`, followed by type-specific fields.
+
+### TIME-6 · Events are sorted by position
+`Observed` · 6.1.10–6.2.40 · fixture: F02 · check `TIME-6` · repro: pending
+
+`events` lists in files Dorico saved are sorted by position. Writers keep them sorted. Whether Dorico
+needs this has not been tested.
+
+---
+
+## 6. Notes, rests and tuplets (`NOTE`)
+
+### NOTE-1 · Pitch is a MIDI note number at concert pitch
+`Confirmed` (MIDI semitones) / `Observed` (concert pitch) · 6.2.40 · fixture: F02, F03 · check `NOTE-1` · repro: pending
+
+`NoteEventDefinition/pitch` is a MIDI note number (60 = middle C). Transposing a whole 41-player
+project down a minor third with *Write › Transpose* lowered every `pitch` of all 38 pitched instruments,
+transposing ones included, by exactly 3, and changed `kNoteSpelling` down a third (G→E, F→D); kit notes
+were unchanged (6.2.40, 3 December 2026). For transposing instruments the stored pitch is the sounding
+(concert) pitch: B♭ clarinet notes are stored a major second below their written pitch (Observed).
+
+*Verify:* F03 contains a B♭ clarinet with written D5; the stored pitch must be 72 (C5).
+
+### NOTE-2 · Spelling is a property
+`Observed` · 6.1.10–6.2.40 · fixture: F02 · check `NOTE-2` · repro: pending
+
+The note name is stored as `kNoteSpelling` in the note's property table (`string: "F"`). Other note
+properties seen: `kNoteAccidentalVisibility(_v3)`, `kNoteheadSetOverride`, `kArticulationForce`,
+`kEventPlayingTechnique`, `kNoteForcedVoiceDirection`, `kNoteOrRestEndsVoice`.
+
+### NOTE-3 · Durations are sounding values; notation is computed
+`Confirmed` · write tests 6.2.40 · fixture: F02 · check `NOTE-3` (manual step) · repro: pending
+
+`duration` is the note's length in quarters. The file stores no ties for split notes, dots or beams;
+Dorico notates the duration itself (a quarter starting off the beat may be drawn as two tied eighths).
+
+*Verify:* write a note of duration 1 at position 1/2 into a fixture and look at the result.
+
+### NOTE-4 · Tuplets
+`Confirmed` · write tests 6.2.40 · fixture: F07 · check `NOTE-4` · repro: pending
+
+A `TupletEventDefinition` in the same voice (position, duration = span) with
+`tupletDefinition = steamVariantList:list: {int: 3}, {int: 2}, {list: {int: 7}, {int: 0}}, {bool: true}`
+makes Dorico notate the notes in its span as a 3:2 tuplet (here eighths). The notes keep their real
+positions and durations (`46/3`, `1/3`).
+
+---
+
+## 7. Lyrics (`LYR`)
+
+### LYR-1 · Lyric event and element
+`Confirmed` · write tests 6.2.31 · fixture: F04 · check `LYR-1` · repro: pending
+
+A `LyricEventDefinition` in a voice stream (`position`, `duration`, `lyricElementID`) points at a
+`LyricElementDefinition` in `flow/elementTables/…/LyricElementTableDefinition/array`. The element has
+`elementID`, `referencingEventIDs`, `text`, `syllableType` (`kWholeWord`, `kStart`, `kMiddle`, `kEnd`),
+`lineLocation`, `lineType`, `lineNumber` and `richText/paragraphs/paragraph/fragments/fragment/content`.
+
+### LYR-2 · Event duration greater than 0 means a melisma
+`Confirmed` · write tests 6.2.31 · fixture: F04 · check `LYR-2` · repro: pending
+
+A lyric event with `duration` > 0 is held over the following notes: Dorico aligns it as a melisma and may
+draw an extender line. Setting `duration` to 0 on a one-note syllable aligned it with other voices whose
+syllables had duration 0.
+
+### LYR-3 · `text` and `richText` hold the same text
+`Hypothesis` · — · fixture: F04 · check `LYR-3` · repro: pending
+
+Both fields hold the syllable. We changed both together. Which one Dorico displays when they differ has not
+been tested.
+
+*Verify:* change only `richText…/content` in F04 and see what is shown.
+
+### LYR-4 · Underscore is an elision
+`Observed` · 6.2.31 · fixture: F04 · check none · repro: pending
+
+An underscore in the text (`z_sma`) is drawn as an elision slur.
+
+---
+
+## 8. Time-base events (`BAR`, `MARK`, `BRK`)
+
+### BAR-1 · Bar divisions pair an event with an element
+`Confirmed` · write tests 6.2.31 · fixture: F05 · check `BAR-1` · repro: pending
+
+`BarDivisionEventDefinition` (`position`, `barDivisionElementID`) points at a
+`BarDivisionElementDefinition` (`elementID`, `referencingEventIDs`) in the BarDivision element table. Its
+`barDivisionData` holds `timeSignature/…` (numerator, denominator) and `barlineChangeIfAny/type`
+(`kDouble`, `kThick`, …). `propertyTable` may hide the time signature (`kTimeSignatureHide`). A barline
+was added by cloning an element and an event and linking them both ways.
+
+### BAR-2 · Bar-number changes
+`Confirmed` (reading) · 6.2.31/6.2.40 · fixture: F05 · check `BAR-2` · repro: pending
+
+`barDivisionData/barNumberChangeIfAny` holds `type` (`kRestartSequence`), `sequence`
+(`kUsePrimarySequence`, `kUseSubordinateSequence`) and the new number. Bar labels computed from these
+fields (including subordinate labels such as `0a`) matched the numbers in Dorico's PDFs.
+
+### MARK-1 · Rehearsal marks
+`Confirmed` · write tests 6.2.31 · fixture: F05 · check `MARK-1` · repro: pending
+
+`RehearsalMarkEventDefinition` (`position`, `data/customSuffix`, for example `": INTRO"`). The letter or
+number is not stored; Dorico computes it. Changing `customSuffix` changed the printed suffix.
+
+### BRK-1 · Breaks belong to one layout
+`Confirmed` · write tests 6.2.31/6.2.40 · fixture: F05 · check `BRK-1` · repro: pending
+
+`BreakEventDefinition` in the time-base stream: `position`, `breakType` (`kSystemBreak`, `kFrameBreak`),
+`layoutIDWithFrameChainID = steamVariantList:list: {int: <layoutID>}, {int: 0}, {bool: false}`, and a
+property table (for example `kWaitForSystemBreak`). A break written for one layout appears only in that
+layout. A cloned layout does not inherit the original's breaks.
+
+---
+
+## 9. Cues (`CUE`)
+
+### CUE-1 · Cue events live in the destination staff stream
+`Confirmed` · write tests 6.2.31/6.2.40 · fixture: F06 · check `CUE-1` · repro: pending
+
+`CueEventDefinition` (`position`, `duration`) in the `kInstrumentStaveStream` of the staff that shows the
+cue, with `kCuedStave` (`int: <staveID of the source staff>`) in its property table.
+
+### CUE-2 · Octave and stem direction
+`Confirmed` · write tests 6.2.40 · fixture: F06 · check `CUE-2` · repro: pending
+
+`kCueOctaveShift` (`int: -1` = one octave lower) and `kCueVoiceDirection` (`string: "kForceStemsDown"` or
+`"kForceStemsUp"`) change the cue as named. Other cue properties seen: `kCueAlternativeStartText`,
+`kCueShowOctaveTransposition`, `kCueTransposingLayoutClef`, `kCueConcertLayoutClef`.
+
+### CUE-3 · Cue visibility is a layout option
+`Observed` · 6.2.31 · fixture: F06 · check `CUE-3` · repro: pending
+
+`layoutOptions/cueLayoutOptions/showCues`.
+
+---
+
+## 10. Playing techniques (`PT`)
+
+### PT-1 · Technique glyph events
+`Confirmed` · write tests 6.2.40 · fixture: F07 · check `PT-1` · repro: pending
+
+`PlayingTechniqueEventDefinition` (`position`, `duration`, `appearanceEntityID` such as
+`pta.unpitchedOpen`, `appearanceType` `kGlyph`, `data` `""`) in a voice stream draws the technique's sign at
+that position: `pta.unpitchedOpen` drew the "o" above an open hi-hat note.
+
+### PT-2 · `kEventPlayingTechnique` on a note selects the percussion notehead
+`Observed` · 6.2.40 · fixture: F07 · check `PT-2` · repro: pending
+
+A note property `kEventPlayingTechnique` (`string: "pt.open2"`) chooses the technique's notehead from the
+kit's percussion data and does not draw a sign. With `pt.open2` on a hi-hat the result was a normal black
+notehead in our kit. It is independent of PT-1.
+
+---
+
+## 11. Players, instruments and kits (`PLY`, `KIT`)
+
+### PLY-1 · `automaticBaseName`
+`Confirmed` · write tests 6.2.31 · fixture: F07 · check `PLY-1` (manual step) · repro: pending
+
+With `automaticBaseName = "true"`, Dorico renames players automatically: adding a second drum-set player
+renamed the first one from "Drum Set" to "Drum Set 1", together with its part layout. Setting it to
+`"false"` kept the name.
+
+### PLY-2 · Chord-symbol visibility per player
+`Confirmed` · write tests 6.2.31 · fixture: F08 · check `PLY-2` · repro: pending
+
+`scorePlayer/chordSymbolPlayerInstrumentVisibility`: `kShowIfPlayerHasRhythmSectionInstrument` (default),
+`kShowForAllInstruments`, `kDoNotShowForAnyInstruments`. With the default, a double bass player shows chord
+symbols (Dorico counts it as a rhythm-section instrument). `chordSymbolPlayerLayoutVisibility`:
+`kShowInFullScoreAndParts`, `kShowInFullScoreOnly`, `kShowInPartsOnly` (Observed).
+
+### PLY-3 · Instrument entity and names
+`Observed` / `Hypothesis` (aliases) · 6.1.10–6.2.40 · fixture: F02 · check `PLY-3` · repro: pending
+
+`instrument/entityID` names a library instrument (`instrument.strings.contrabass`). `nameData` and
+`formattedNameData` hold the displayed names. *Hypothesis:* alias entities
+(`instrument.strings.contrabass.alias.contrabass`) differ only in the default name.
+
+### PLY-4 · Written range data
+`Observed` · 6.1.10–6.2.40 · fixture: F03 · check `PLY-4` · repro: pending
+
+Instruments carry `standardRange` and `advancedRange` at concert pitch (B♭ clarinet: D3–F6 advanced) and a
+transposition interval whose diatonic number counts like interval names (2 = second, 5 = fifth,
+8 = octave).
+
+### KIT-1 · Kit notes are in each piece's voice stream with pitch 71
+`Confirmed` · write tests 6.2.40 · fixture: F07 · check `KIT-1` · repro: pending
+
+A drum-set player has one instrument with `percussionKit` plus one instrument per piece. The kit records
+each piece's `instrumentEntityID`, `stavePosition`, `destinationVoiceDirection` and notehead set. Notes are
+`NoteEventDefinition`s with `pitch` 71 and spelling `B` in the piece's own voice stream; the staff
+position comes from the kit. Notes written this way for kick, snare, toms and cymbals appeared on the
+kit's lines. The kit's own voice streams were empty.
+
+### KIT-2 · Drum MIDI map
+`Observed` · 6.2.40 · fixture: F07 · check `KIT-2` · repro: pending
+
+`drumKitNoteMapDefinitions` (library) maps MIDI note numbers to piece and technique, for example
+hi-hat + `pt.open2` = 46.
+
+---
+
+## 12. Layouts (`LAY`)
+
+### LAY-1 · Layout records
+`Observed` · 6.1.10–6.2.40 · fixture: F02 · check `LAY-1` · repro: pending
+
+`layouts/array/layout`: `layoutID`, `layoutName`, `layoutType`, `layoutNumber`, `flowIDs`,
+`layoutPlayers/array/LayoutPlayerDefinition/playerID` and `layoutOptions` (the Layout Options dialog:
+`flowHeadingBehaviour`, casting off, `cueLayoutOptions`, `customPlayerOrder`, `staffLabelLayoutOptions`,
+frame chains and page templates). Enum options are stored by name (`kAlwaysInsertHeadings`).
+
+### LAY-2 · A part layout can be cloned for a new player
+`Confirmed` · write tests 6.2.31 · fixture: F06 · check `LAY-2` (manual step) · repro: pending
+
+Cloning a part layout, giving it a new `layoutID` and `layoutName`, and pointing its
+`LayoutPlayerDefinition` at another player produced a working part layout.
+
+---
+
+## 13. Library (`LIB`)
+
+### LIB-1 · `scorelibrary.dtn`
+`Confirmed` (encoding) / `Observed` (content) · 6.1.10–6.2.40 · fixture: any · check `LIB-1` · repro: pending
+
+Same encoding as `score.dtn` (ENC-9 holds for it), root `kScoreLibrary`. Children include `instruments`,
+`instrumentNames`, `instrumentFamilies`, `instrumentScoreOrders`, `playingTechniques`,
+`playingTechniqueAppearanceCollectionDefinition`, `noteheadSetDefinitions`,
+`percussionInstrumentDataCollectionDefinition`, `drumKitNoteMapDefinitions`, `expressionMapDefinitions`,
+`paragraphStyles`.
+
+### LIB-2 · Embedded copy in `score.dtn`
+`Observed` · 6.1.10–6.2.40 · fixture: any · check `LIB-2` · repro: pending
+
+`kScore/library` holds library entities as well. Only entities a project uses are copied into it.
+
+### LIB-3 · Copying a user-defined instrument
+`Confirmed` (sufficient) / `Hypothesis` (necessary) · write tests 6.2.31 · fixture: — · check none · repro: pending
+
+Copying these four items made a user-defined instrument usable in another project: its
+`InstrumentEntityDefinition`; the `InstrumentNameEntityDefinition` its `nameID` points to; its id in the
+family's `instrumentDefinitionIDs`; its id in each score order's `instrumentIDs`. Whether all four are
+required was not tested.
+
+---
+
+## Property index
+
+| ID | Status | Versions | Fixture | Repro |
+|---|---|---|---|---|
+| CONT-1 | Confirmed | 6.1.10–6.2.40 | any | pending |
+| CONT-2 | Observed | 6.1.10–6.2.40 | any | pending |
+| CONT-3 | Observed | 6.1.10–6.2.40 | any | pending |
+| CONT-4 | Confirmed | 6.2.31, 6.2.40 | F02 | pending |
+| CONT-5 | Observed | 6.2.31 | F02 | pending |
+| CONT-6 | Hypothesis | — | — | pending |
+| ENC-1 | Observed | 6.1.10–6.2.40 | any | pending |
+| ENC-2 | Confirmed | 6.1.10–6.2.40 | any | pending |
+| ENC-3 | Observed | 6.1.10–6.2.40 | any | pending |
+| ENC-4 | Confirmed | 6.1.10–6.2.40 | any | pending |
+| ENC-5 | Observed | 6.1.10–6.2.40 | any | pending |
+| ENC-6 | Observed / Hypothesis | 6.1.10–6.2.40 | any | pending |
+| ENC-7 | Observed | 6.1.10–6.2.40 | any | pending |
+| ENC-8 | Confirmed | 6.1.10–6.2.40 | any | pending |
+| ENC-9 | Confirmed | 6.1.10–6.2.40 | any | pending |
+| ENC-10 | Confirmed | 6.2.31, 6.2.40 | F02 | pending |
+| ENC-11 | Observed | 6.2.31, 6.2.40 | — | pending |
+| ENC-12 | Confirmed | 6.2.31, 6.2.40 | F02 | pending |
+| TREE-1 | Observed | 6.1.10–6.2.40 | any | pending |
+| TREE-2 | Observed | 6.1.10–6.2.40 | any | pending |
+| TREE-3 | Observed / Hypothesis | 6.1.10–6.2.40 | F02 | pending |
+| TREE-4 | Observed | 6.1.10–6.2.40 | any | pending |
+| TREE-5 | Hypothesis | — | F02 | pending |
+| TREE-6 | Observed | 6.1.10–6.2.40 | F04 | pending |
+| TREE-7 | Observed | 6.1.10–6.2.40 | any | pending |
+| MAP-1 | Observed | 6.1.10–6.2.40 | any | pending |
+| TIME-1 | Confirmed | 6.2.31, 6.2.40 | F02, F05 | pending |
+| TIME-2 | Observed / Confirmed | 6.1.10–6.2.40 | F02, F05, F06 | pending |
+| TIME-3 | Observed | 6.1.10–6.2.40 | F02 | pending |
+| TIME-4 | Confirmed | 6.2.31, 6.2.40 | F06 | pending |
+| TIME-5 | Observed | 6.1.10–6.2.40 | F02 | pending |
+| TIME-6 | Observed | 6.1.10–6.2.40 | F02 | pending |
+| NOTE-1 | Confirmed / Observed | 6.2.40 | F02, F03 | pending |
+| NOTE-2 | Observed | 6.1.10–6.2.40 | F02 | pending |
+| NOTE-3 | Confirmed | 6.2.40 | F02 | pending |
+| NOTE-4 | Confirmed | 6.2.40 | F07 | pending |
+| LYR-1 | Confirmed | 6.2.31 | F04 | pending |
+| LYR-2 | Confirmed | 6.2.31 | F04 | pending |
+| LYR-3 | Hypothesis | — | F04 | pending |
+| LYR-4 | Observed | 6.2.31 | F04 | pending |
+| BAR-1 | Confirmed | 6.2.31 | F05 | pending |
+| BAR-2 | Confirmed | 6.2.31, 6.2.40 | F05 | pending |
+| MARK-1 | Confirmed | 6.2.31 | F05 | pending |
+| BRK-1 | Confirmed | 6.2.31, 6.2.40 | F05 | pending |
+| CUE-1 | Confirmed | 6.2.31, 6.2.40 | F06 | pending |
+| CUE-2 | Confirmed | 6.2.40 | F06 | pending |
+| CUE-3 | Observed | 6.2.31 | F06 | pending |
+| PT-1 | Confirmed | 6.2.40 | F07 | pending |
+| PT-2 | Observed | 6.2.40 | F07 | pending |
+| PLY-1 | Confirmed | 6.2.31 | F07 | pending |
+| PLY-2 | Confirmed | 6.2.31 | F08 | pending |
+| PLY-3 | Observed / Hypothesis | 6.1.10–6.2.40 | F02 | pending |
+| PLY-4 | Observed | 6.1.10–6.2.40 | F03 | pending |
+| KIT-1 | Confirmed | 6.2.40 | F07 | pending |
+| KIT-2 | Observed | 6.2.40 | F07 | pending |
+| LAY-1 | Observed | 6.1.10–6.2.40 | F02 | pending |
+| LAY-2 | Confirmed | 6.2.31 | F06 | pending |
+| LIB-1 | Confirmed / Observed | 6.1.10–6.2.40 | any | pending |
+| LIB-2 | Observed | 6.1.10–6.2.40 | any | pending |
+| LIB-3 | Confirmed / Hypothesis | 6.2.31 | — | pending |
+
+## Open questions
+
+- What the header bytes (ENC-1) and the `z` field (ENC-7) mean, and how `T` is chosen (ENC-5, ENC-6).
+- `enginedata` (audio engine state).
+- Payloads of dynamics, slurs, slash regions, chord symbols, key signatures, tempo.
+- Several flows; several block instances per stream (TIME-3).
+- Whether writing every kind of layout option directly is safe.
+
+New findings go in as new IDs with status Hypothesis until an experiment confirms them. See
+[CONTRIBUTING.md](CONTRIBUTING.md).

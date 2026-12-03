@@ -1,0 +1,37 @@
+# Contributing
+
+## Ground rules
+
+Observation of files and of Dorico's behaviour (see Principles in README.md). Reading text that ships in
+the application files is fine; decompiling, disassembling, debugging or patching Dorico is not, and findings
+obtained that way are not accepted. Do not commit bulk text extracted from the application.
+
+## Report a result on another Dorico version
+
+1. Make the fixtures with your Dorico by following their recipes in `fixtures/README.md`.
+2. Run `python3 experiments/run.py fixtures/*.dorico` and, for write experiments,
+   `python3 experiments/run.py --write out fixtures/*.dorico`, then open each file in `out/` in Dorico.
+3. Open an issue with the Dorico version, OS, the output, and the outcome of each write experiment.
+
+A FAIL does not delete a property. It is marked *Broken in x.y.z* and the entry is updated once the new
+behaviour is understood.
+
+## Add a property
+
+1. Find it. The usual method: save a fixture, change one thing in Dorico, save under a new name, and run
+   `reference/dtndiff.py` on the two files.
+2. Add an entry to `SPEC.md` with the next free ID in its section and status **Hypothesis**. Fill in
+   versions, verification method and fixture. IDs are never reused or renumbered.
+3. Add a check to `experiments/run.py` (decorator `@check("ID")` for read-only checks,
+   `@write("ID")` for edited copies that must be opened in Dorico).
+4. If no fixture shows the property, add a recipe to `fixtures/README.md` and the fixture made from it.
+5. Raise the status only with evidence:
+   - **Observed**: the check passes on every file you examined; say how many and which versions;
+   - **Confirmed**: a controlled experiment matched its prediction (file opened without errors in
+     `application.log`, the result in Dorico matched); describe it in the entry.
+
+## Fixture rules
+
+- Made from scratch in Dorico, following a recipe; no third-party music, no personal data in Project Info.
+- Saved once, with no other change; Dorico version recorded in `fixtures/versions.md`.
+- Small. Remove nothing by hand from a saved fixture: edited files are produced by `run.py --write`.

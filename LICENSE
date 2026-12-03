@@ -1,0 +1,16 @@
+Licensing of this repository
+
+- The specification and documentation (SPEC.md, README.md, CONTRIBUTING.md, CLAUDE.md,
+  fixtures/README.md, fixtures/versions.md and the skills in .claude/) are licensed under the
+  Creative Commons Attribution 4.0 International License (CC BY 4.0):
+  https://creativecommons.org/licenses/by/4.0/legalcode
+  Copyright (c) 2026 Kamil Barański.
+
+- The code (reference/, experiments/, fixtures/build/) is licensed under the MIT License,
+  see LICENSE-CODE.
+
+- The fixture files (fixtures/*.dorico) were made from scratch for this repository by the scripts in
+  fixtures/build/ and contain no third-party music; they are released under CC0 1.0
+  (https://creativecommons.org/publicdomain/zero/1.0/).
+
+Dorico is a trademark of Steinberg Media Technologies GmbH. This project is not affiliated with Steinberg.

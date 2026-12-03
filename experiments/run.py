@@ -1,0 +1,604 @@
+#!/usr/bin/env python3
+"""
+Run the checks of SPEC.md against Dorico project files.
+
+    python3 experiments/run.py FILE.dorico [FILE.dorico ...]     # read-only checks
+    python3 experiments/run.py --fixtures                        # every fixtures/*.dorico
+    python3 experiments/run.py --write OUTDIR FILE.dorico        # also write the edited copies used
+                                                                  # by the "manual step" experiments
+    python3 experiments/run.py --only ENC-6,TREE-4 FILE.dorico
+
+Each check prints PASS, FAIL or SKIP with the property id. A FAIL on a file saved by a new Dorico version
+means the property must be re-examined (see SPEC.md, "Status levels"). Write experiments produce files that
+must be opened in Dorico; the expected outcome is printed next to each file and written to OUTDIR/README.txt.
+Pure Python 3, no dependencies; uses reference/dorico_dtn.py.
+"""
+import argparse
+import glob
+import io
+import os
+import re
+import struct
+import sys
+import zipfile
+from fractions import Fraction
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, os.path.join(HERE, "..", "reference"))
+from dorico_dtn import Doc, parse, serialize, read_string_table  # noqa: E402
+
+CHECKS = {}
+WRITES = {}
+
+
+def check(pid, fixtures=None):
+    """Register a read-only check. fixtures: only run on files whose name starts with one of these."""
+    def deco(f):
+        CHECKS[pid] = (f, fixtures)
+        return f
+    return deco
+
+
+def write(pid, fixtures=None):
+    def deco(f):
+        WRITES[pid] = (f, fixtures)
+        return f
+    return deco
+
+
+class Skip(Exception):
+    pass
+
+
+class Ctx:
+    """Lazy access to one project file."""
+    def __init__(self, path):
+        self.path = path
+        self.name = os.path.basename(path)
+        self.zip = zipfile.ZipFile(path)
+        self._docs, self._raw = {}, {}
+
+    def raw(self, member):
+        if member not in self._raw:
+            self._raw[member] = self.zip.read(member)
+        return self._raw[member]
+
+    def doc(self, member="score.dtn"):
+        if member not in self._docs:
+            self._docs[member] = Doc(self.path, member)
+        return self._docs[member]
+
+    def scoreinfo(self, tag):
+        s = self.raw("supplementary_data/scoreinfo/scoreinfo.xml").decode("utf-8")
+        m = re.search(r"<%s>(.*?)</%s>" % (tag, tag), s)
+        return m.group(1) if m else None
+
+    def type_byte(self, member):
+        raw = self.raw(member)
+        _, p = read_string_table(raw, 8)
+        _, p = read_string_table(raw, p)
+        return raw[p + 4]
+
+    def path_of(self, d, target):
+        """Path string of a node (slow; for messages only)."""
+        def rec(n, path):
+            here = path + "/" + d.name(n) if path else d.name(n)
+            if n is target:
+                return here
+            for c in d.children(n):
+                r = rec(c, here)
+                if r:
+                    return r
+        return rec(d.root, "")
+
+
+MEMBERS = ("score.dtn", "scorelibrary.dtn")
+
+
+def expect(cond, msg):
+    if not cond:
+        raise AssertionError(msg)
+
+
+# ------------------------------------------------------------------------------------------- container
+
+@check("CONT-1")
+def _(c):
+    names = set(c.zip.namelist())
+    need = {"META-INF/container.xml", "score.dtn", "scorelibrary.dtn", "supplementary_data/scoreinfo/scoreinfo.xml"}
+    expect(need <= names, "missing members: %s" % sorted(need - names))
+    expect(c.zip.testzip() is None, "ZIP CRC error")
+    return "%d members" % len(names)
+
+
+@check("CONT-2")
+def _(c):
+    s = c.raw("META-INF/container.xml").decode("utf-8")
+    expect('full-path="score.dtn"' in s, "rootfile is not score.dtn")
+    expect("application/vnd.steinberg.dorico-project" in s, "unexpected media type")
+
+
+@check("CONT-3")
+def _(c):
+    cv, lv = c.scoreinfo("createdVersion"), c.scoreinfo("lastSavedVersion")
+    expect(lv and re.fullmatch(r"\d+\.\d+\.\d+", lv), "no lastSavedVersion")
+    return "created %s, last saved %s" % (cv, lv)
+
+
+# ------------------------------------------------------------------------------------------- encoding
+
+@check("ENC-1")
+def _(c):
+    for m in MEMBERS:
+        expect(c.raw(m)[:8] == bytes.fromhex("0400000001000000"), "%s header %s" % (m, c.raw(m)[:8].hex()))
+
+
+@check("ENC-2")
+def _(c):
+    out = []
+    for m in MEMBERS:
+        raw = c.raw(m)
+        K, p = read_string_table(raw, 8)
+        V, p = read_string_table(raw, p)
+        expect(len(set(K)) == len(K), "%s: duplicate keys" % m)
+        out.append("%s %d keys %d values (%d duplicate values)" % (m, len(K), len(V), len(V) - len(set(V))))
+    return "; ".join(out)
+
+
+@check("ENC-3")
+def _(c):
+    for m in MEMBERS:
+        raw = c.raw(m)
+        _, p = read_string_table(raw, 8)
+        V, _ = read_string_table(raw, p)
+        expect(V and V[0] == "", "%s: value 0 is %r" % (m, V[0] if V else None))
+
+
+@check("ENC-4")
+def _(c):
+    out = []
+    for m in MEMBERS:
+        h, K, V, recs, T = parse(c.raw(m))     # raises on unknown type bytes or count mismatch
+        kinds = {}
+        for r in recs:
+            kinds[r[0]] = kinds.get(r[0], 0) + 1
+        out.append("%s %d records %s" % (m, len(recs), kinds))
+    return "; ".join(out)
+
+
+@check("ENC-5")
+def _(c):
+    return "T(score)=%02x T(library)=%02x" % (c.type_byte("score.dtn"), c.type_byte("scorelibrary.dtn"))
+
+
+@check("ENC-6")
+def _(c):
+    for m in MEMBERS:
+        t = c.type_byte(m)
+        expect(t % 4 == 2, "%s: T=%02x, T %% 4 = %d" % (m, t, t % 4))
+
+
+@check("ENC-7")
+def _(c):
+    for m in MEMBERS:
+        _, _, _, recs, _ = parse(c.raw(m))
+        bad = [i for i, r in enumerate(recs) if r[0] != "a" and r[2] != 0]
+        expect(not bad, "%s: %d records with z != 0 (first id %d)" % (m, len(bad), bad[0] if bad else -1))
+
+
+@check("ENC-8")
+def _(c):
+    for m in MEMBERS:
+        _, _, _, recs, _ = parse(c.raw(m))
+        order, stack = [], [0]
+        while stack:
+            i = stack.pop()
+            order.append(i)
+            if recs[i][0] in "nl":
+                expect(all(k > i for k in recs[i][3]), "%s: record %d has a backward child id" % (m, i))
+                stack.extend(reversed(recs[i][3]))
+        expect(order == list(range(len(recs))), "%s: ids are not pre-order positions" % m)
+
+
+@check("ENC-9")
+def _(c):
+    for m in MEMBERS:
+        raw = c.raw(m)
+        expect(serialize(*parse(raw)) == raw, "%s: round trip differs" % m)
+
+
+# ------------------------------------------------------------------------------------------- tree
+
+@check("TREE-1")
+def _(c):
+    d = c.doc()
+    for path in ("scorePlayers", "flows", "layouts"):
+        n = d.child(d.root, path)
+        expect(n is not None, "kScore/%s missing" % path)
+        a = d.child(n, "array")
+        expect(a is not None and a[0] in "le", "kScore/%s/array is not a list" % path)
+
+
+@check("TREE-2")
+def _(c):
+    d = c.doc()
+    bad, n = [], 0
+    for f in flows(d):
+        for inst in blocks_of(d, f).values():
+            for _, b in inst:
+                for e in events(d, b):
+                    for k in ("position", "duration"):
+                        v = d.get(e, k)
+                        n += 1
+                        if v is None or not re.fullmatch(r"-?\d+(/\d+)?", v):
+                            bad.append((d.name(e), k, v))
+    expect(not bad, "non-rational event positions/durations: %r" % bad[:5])
+    return "%d values" % n
+
+
+@check("TREE-4")
+def _(c):
+    d = c.doc()
+    gen = d.child(d.root, "idGenerators")
+    expect(gen is not None, "no idGenerators")
+    attr = {"instrument": "instrumentID", "player": "playerID", "layout": "layoutID", "flow": "flowID",
+            "event": "eventID", "eventStream": "streamID", "blockInstance": "blockInstanceID",
+            "block": "blockID", "stave": "staveID"}
+    low = []
+    for g, a in attr.items():
+        v = d.get(gen, g)
+        if v is None:
+            continue
+        top = d.max_id(a)
+        if int(v) <= top:
+            low.append("%s=%s but max %s=%d" % (g, v, a, top))
+    expect(not low, "; ".join(low))
+    return "%d counters" % len(d.children(gen))
+
+
+@check("TREE-6")
+def _(c):
+    d = c.doc()
+    for t in d.find("array"):
+        ids = [d.get(e, "elementID") for e in d.children(t)]
+        ids = [int(i) for i in ids if i is not None]
+        expect(len(ids) == len(set(ids)), "duplicate elementIDs in one table")
+
+
+@check("TREE-7")
+def _(c):
+    return "fileVersion %s, lastSavedVersion %s" % (c.doc().get(c.doc().root, "fileVersion"), c.scoreinfo("lastSavedVersion"))
+
+
+@check("MAP-1")
+def _(c):
+    d = c.doc()
+    expect(d.name(d.root) == "kScore", "root is %s" % d.name(d.root))
+    names = [d.name(x) for x in d.children(d.root)]
+    need = ["fileVersion", "idGenerators", "scorePlayers", "flows", "layouts", "library"]
+    expect(all(n in names for n in need), "missing: %s" % [n for n in need if n not in names])
+    return ", ".join(names)
+
+
+# ------------------------------------------------------------------------------------------- time
+
+def streams(d, flow):
+    return {d.get(s, "streamID"): d.get(s, "eventStreamType")
+            for s in d.children(d.child(d.child(flow, "eventStreams"), "array"))}
+
+
+def blocks_of(d, flow):
+    """streamID -> list of (instance position, block node)."""
+    blocks = {d.get(b, "blockID"): b for b in d.children(d.child(d.child(flow, "blocks"), "array"))}
+    out = {}
+    for bi in d.children(d.child(d.child(flow, "blockInstances"), "array")):
+        out.setdefault(d.get(bi, "streamID"), []).append((Fraction(d.get(bi, "position")), blocks[d.get(bi, "blockID")]))
+    return out
+
+
+def events(d, block):
+    ev = d.child(block, "events")
+    return d.children(ev) if ev is not None else []
+
+
+def flows(d):
+    return d.children(d.child(d.child(d.root, "flows"), "array"))
+
+
+@check("TIME-2")
+def _(c):
+    d = c.doc()
+    for f in flows(d):
+        types = list(streams(d, f).values())
+        expect(types.count("kGlobalTimebaseStream") == 1, "flow without exactly one time-base stream")
+        expect(set(types) <= {"kGlobalTimebaseStream", "kPlayerStream", "kInstrumentStaveStream", "kVoiceStream"},
+               "unknown stream types %s" % (set(types) - {"kGlobalTimebaseStream", "kPlayerStream", "kInstrumentStaveStream", "kVoiceStream"}))
+
+
+@check("TIME-3")
+def _(c):
+    d = c.doc()
+    multi = 0
+    for f in flows(d):
+        for sid, inst in blocks_of(d, f).items():
+            if len(inst) != 1 or inst[0][0] != 0:
+                multi += 1
+    expect(multi == 0, "%d streams with several or shifted block instances" % multi)
+
+
+@check("TIME-5")
+def _(c):
+    d = c.doc()
+    first = ["eventID", "position", "secondaryPosition", "duration", "secondaryEndOffset", "propertyTable"]
+    n = 0
+    for f in flows(d):
+        for inst in blocks_of(d, f).values():
+            for _, b in inst:
+                for e in events(d, b):
+                    names = [d.name(x) for x in d.children(e)][:6]
+                    expect(names == first, "%s starts with %s" % (d.name(e), names))
+                    n += 1
+    return "%d events" % n
+
+
+@check("TIME-6")
+def _(c):
+    d = c.doc()
+    for f in flows(d):
+        for inst in blocks_of(d, f).values():
+            for _, b in inst:
+                pos = [Fraction(d.get(e, "position")) for e in events(d, b)]
+                expect(pos == sorted(pos), "unsorted events in block %s" % d.get(b, "blockID"))
+
+
+# ------------------------------------------------------------------------------------------- notes
+
+def notes(d):
+    out = []
+    for f in flows(d):
+        for inst in blocks_of(d, f).values():
+            for p0, b in inst:
+                for e in events(d, b):
+                    if d.name(e) == "NoteEventDefinition":
+                        out.append(e)
+    return out
+
+
+def prop(d, e, ptype):
+    pt = d.child(e, "propertyTable")
+    ent = d.child(pt, "entries") if pt is not None else None
+    for x in (d.children(ent) if ent is not None else []):
+        if d.get(x, "propertyType") == ptype:
+            return d.get(x, "value")
+
+
+@check("NOTE-1", fixtures=["F03"])
+def _(c):
+    d = c.doc()
+    p = [d.get(e, "pitch") for e in notes(d)]
+    expect(p == ["72"], "expected one note with pitch 72 (written D5 for B-flat clarinet), got %s" % p)
+
+
+@check("NOTE-2", fixtures=["F02"])
+def _(c):
+    d = c.doc()
+    got = [(d.get(e, "pitch"), prop(d, e, "kNoteSpelling")) for e in notes(d)]
+    expect(all(s is not None for _, s in got), "notes without kNoteSpelling: %s" % got)
+    return str(got)
+
+
+@check("LYR-1", fixtures=["F04"])
+def _(c):
+    d = c.doc()
+    els = d.find("LyricElementDefinition")
+    texts = [(d.get(e, "text"), d.get(e, "syllableType")) for e in els]
+    expect(len(els) == 3, "expected 3 lyric elements, got %s" % texts)
+    return str(texts)
+
+
+@check("LYR-2", fixtures=["F04"])
+def _(c):
+    d = c.doc()
+    durs = [d.get(e, "duration") for e in d.find("LyricEventDefinition")]
+    expect(durs[:2] == ["0", "0"] and Fraction(durs[2]) > 0, "durations %s; expected 0, 0, >0 (melisma)" % durs)
+
+
+@check("CUE-1", fixtures=["F06"])
+def _(c):
+    d = c.doc()
+    cues = d.find("CueEventDefinition")
+    expect(len(cues) == 1, "expected one cue, got %d" % len(cues))
+    expect(prop(d, cues[0], "kCuedStave") is not None, "cue without kCuedStave")
+    return "kCuedStave=%s" % prop(d, cues[0], "kCuedStave")
+
+
+@check("MARK-1", fixtures=["F05"])
+def _(c):
+    d = c.doc()
+    m = d.find("RehearsalMarkEventDefinition")
+    expect(len(m) == 1 and d.get(m[0], "position") == "8", "expected one rehearsal mark at position 8 (bar 3)")
+
+
+@check("BRK-1", fixtures=["F05"])
+def _(c):
+    d = c.doc()
+    b = d.find("BreakEventDefinition")
+    expect(len(b) == 1 and d.get(b[0], "breakType") == "kSystemBreak", "expected one system break")
+    return "position %s" % d.get(b[0], "position")
+
+
+@check("KIT-1", fixtures=["F07"])
+def _(c):
+    d = c.doc()
+    p = {d.get(e, "pitch") for e in notes(d)}
+    expect(p == {"71"}, "kit note pitches %s, expected only 71" % p)
+
+
+@check("PLY-2", fixtures=["F08"])
+def _(c):
+    d = c.doc()
+    vis = {d.get(p, "displayName"): d.get(p, "chordSymbolPlayerInstrumentVisibility")
+           for p in d.children(d.child(d.child(d.root, "scorePlayers"), "array"))}
+    return str(vis)
+
+
+@check("LIB-1")
+def _(c):
+    d = c.doc("scorelibrary.dtn")
+    expect(d.name(d.root) == "kScoreLibrary", "library root is %s" % d.name(d.root))
+
+
+# ------------------------------------------------------------------------------------------- write experiments
+
+def rewrite(src, out, replace):
+    """Copy src to out; replace = {member: bytes}; optional compress overrides via (bytes, compress_type)."""
+    zin = zipfile.ZipFile(src)
+    with zipfile.ZipFile(out, "w") as zout:
+        for info in zin.infolist():
+            data = replace.get(info.filename)
+            ctype = info.compress_type
+            if isinstance(data, tuple):
+                data, ctype = data
+            zout.writestr(info, data if data is not None else zin.read(info.filename), compress_type=ctype)
+
+
+def first_player(d):
+    return d.children(d.child(d.child(d.root, "scorePlayers"), "array"))[0]
+
+
+@write("CONT-4/ENC-12")
+def _(c, out):
+    d = c.doc()
+    p = first_player(d)
+    d.set(p, "displayName", "ENC12 renamed")
+    d.save(out)
+    return "First player is named 'ENC12 renamed' in Setup; no errors in application.log."
+
+
+@write("ENC-6")
+def _(c, out):
+    raw = c.raw("score.dtn")
+    h, K, V, recs, T = parse(raw)
+    T2 = (T + 4) & 0xFF
+    rewrite(c.path, out, {"score.dtn": serialize(h, K, V, recs, T2)})
+    return "score.dtn rewritten with T=%02x instead of %02x. If ENC-6's hypothesis holds, the project opens unchanged." % (T2, T)
+
+
+@write("CONT-6")
+def _(c, out):
+    rewrite(c.path, out, {"score.dtn": (c.raw("score.dtn"), zipfile.ZIP_STORED)})
+    return "score.dtn stored without compression. Does the project open unchanged?"
+
+
+@write("TREE-5")
+def _(c, out):
+    d = c.doc()
+    gen = d.child(d.root, "idGenerators")
+    d.set(gen, "event", "1")
+    data = d.to_bytes()                  # not save(): save() would raise the counter again
+    rewrite(c.path, out, {"score.dtn": data})
+    return ("idGenerators/event lowered to 1. Open, input one note, save as a new file, then run "
+            "`python3 experiments/run.py --only TIME-5,TREE-4 NEWFILE` and look for duplicate eventIDs.")
+
+
+@write("LYR-3", fixtures=["F04"])
+def _(c, out):
+    d = c.doc()
+    el = d.find("LyricElementDefinition")[0]
+    frag = [x for x in d.walk(el) if x[0] == "a" and d.name(x) == "content"]
+    expect(frag, "no richText content")
+    frag[0][2] = d.value("RICH")
+    d.save(out)
+    return "First syllable: text unchanged, richText content = 'RICH'. Which one does Dorico show?"
+
+
+@write("BRK-1/ENC-10", fixtures=["F02"])
+def _(c, out):
+    d = c.doc()
+    f = flows(d)[0]
+    tb = [sid for sid, t in streams(d, f).items() if t == "kGlobalTimebaseStream"][0]
+    block = blocks_of(d, f)[tb][0][1]
+    full = [l for l in d.children(d.child(d.child(d.root, "layouts"), "array")) if d.get(l, "layoutType") == "kFullScore"]
+    expect(full, "no full score layout")
+    lid = d.get(full[0], "layoutID")
+    eid = str(int(d.get(d.child(d.root, "idGenerators"), "event")))
+    ev = d.Node("BreakEventDefinition", [
+        d.A("eventID", eid), d.A("position", "4"), d.A("secondaryPosition", "0"), d.A("duration", "0"),
+        d.A("secondaryEndOffset", "0"), d.E("propertyTable"),
+        d.A("layoutIDWithFrameChainID", "steamVariantList:list: {int: %s}, {int: 0}, {bool: false}" % lid),
+        d.A("breakType", "kSystemBreak")])
+    lst = d.list_of(block, "events")
+    i = 0
+    while i < len(lst) and Fraction(d.get(lst[i], "position")) <= 4:
+        i += 1
+    lst.insert(i, ev)
+    d.save(out)
+    return "Full score: system break before bar 2 (signpost visible); other layouts unchanged; no log errors."
+
+
+@write("CUE-2", fixtures=["F06"])
+def _(c, out):
+    d = c.doc()
+    cue = d.find("CueEventDefinition")[0]
+    ent = d.list_of(d.child(cue, "propertyTable"), "entries")
+    for ptype, val in (("kCueOctaveShift", "int: -1"), ("kCueVoiceDirection", 'string: "kForceStemsDown"')):
+        ent.append(d.Node("entry", [d.A("propertyType", ptype), d.A("value", val)]))
+    d.save(out)
+    return "The cue in the oboe is shown one octave lower with stems down."
+
+
+# ------------------------------------------------------------------------------------------- main
+
+def applies(fixtures, name):
+    return fixtures is None or any(name.startswith(f) for f in fixtures)
+
+
+def main():
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("files", nargs="*")
+    ap.add_argument("--fixtures", action="store_true", help="run on fixtures/*.dorico")
+    ap.add_argument("--only", help="comma-separated property ids")
+    ap.add_argument("--write", metavar="OUTDIR", help="also run write experiments into OUTDIR")
+    a = ap.parse_args()
+    files = list(a.files)
+    if a.fixtures:
+        files += sorted(glob.glob(os.path.join(HERE, "..", "fixtures", "*.dorico")))
+    if not files:
+        ap.error("no files")
+    only = set(a.only.split(",")) if a.only else None
+    fails = 0
+    notes_out = []
+    for path in files:
+        c = Ctx(path)
+        print("== %s  (Dorico %s)" % (c.name, c.scoreinfo("lastSavedVersion")))
+        for pid, (f, fx) in CHECKS.items():
+            if (only and pid not in only) or not applies(fx, c.name):
+                continue
+            try:
+                info = f(c)
+                print("  PASS %-8s %s" % (pid, info or ""))
+            except Skip as e:
+                print("  SKIP %-8s %s" % (pid, e))
+            except Exception as e:  # noqa: BLE001
+                fails += 1
+                print("  FAIL %-8s %s: %s" % (pid, type(e).__name__, e))
+        if a.write:
+            os.makedirs(a.write, exist_ok=True)
+            for pid, (f, fx) in WRITES.items():
+                if (only and not set(pid.split("/")) & only) or not applies(fx, c.name):
+                    continue
+                out = os.path.join(a.write, "%s__%s.dorico" % (os.path.splitext(c.name)[0], pid.replace("/", "+")))
+                try:
+                    exp = f(Ctx(path), out)
+                    print("  WROTE %-12s %s\n        expect: %s" % (pid, os.path.basename(out), exp))
+                    notes_out.append("%s\n  property: %s\n  expect: %s\n" % (os.path.basename(out), pid, exp))
+                except Exception as e:  # noqa: BLE001
+                    print("  WRITE-FAIL %s: %s" % (pid, e))
+    if a.write and notes_out:
+        with open(os.path.join(a.write, "README.txt"), "w") as fh:
+            fh.write("Open each file in Dorico, check application.log and the expected result.\n\n" + "\n".join(notes_out))
+    sys.exit(1 if fails else 0)
+
+
+if __name__ == "__main__":
+    main()
