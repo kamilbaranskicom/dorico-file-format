@@ -260,8 +260,9 @@ Many objects have `propertyTable/entries` (a list, or an empty record when nothi
 Evidence (6.2.40, F08): Erase background on all chord symbols, once globally and once locally in the
 Double Bass part layout (layoutID 2), through the Properties panel; the saved files show exactly these
 contexts. The global setting produced two entries per chord symbol (`propertyOffset` `"2:0:0:0"` and
-`"2:2:0:0"`), the local one a single entry (`"2:2:0:0"`). *Hypothesis:* `propertyOffset` addresses the
-staff/position variant the property applies to.
+`"2:2:0:0"`), the local one a single entry (`"2:2:0:0"`). *Observed (corpus K):* `propertyOffset` is `"2:<staveID>:0:0"`: one entry per staff that showed the
+chord symbols when the property was set (a global Erase background in a project with five chord-showing
+staves has five entries).
 
 *Verify:* repeat on F08 with `dorico-bridge learn begin/end`, or `dorico-bridge live chords-erase-background
 global` and `... local "Double Bass"` on copies, then read the entries (`check TREE-3`).
@@ -654,6 +655,29 @@ Erase background on a chord symbol is the property `kChordSymbolEraseBackground`
 (TREE-3). Set through the Properties panel by hand and by the same commands sent through the Remote
 Control API, Dorico wrote identical entries.
 
+### CHORD-3 · Instrument-specific chord symbols
+`Confirmed` · 6.2.40 · fixture: F08 · check none (manual step) · repro: yes
+
+A chord symbol entered for one instrument only (chord popover with "input to one instrument only") is a
+`ChordSymbolInInstrumentStaveStreamEventDefinition` in the block of that instrument's
+`kInstrumentStaveStream` (TIME-4), with the same fields as CHORD-1 (`chordSymbolData/primaryChord/
+definition` and `root`, `playedPrimaryPitches`, `chordDiagramData`). The time-base chord symbol stays as it
+is and is still shown for the other players. Evidence (6.2.40): a demonstration on F08 (G7 → G for the
+double bass); the same record written by a tool (copy of the time-base event, renamed, simplified, new
+event id, in the double bass staff block) opened without log errors, and the exported PDFs showed G in
+the Double Bass part and G7 in the full score and the piano part.
+
+*Verify:* `dorico-bridge chords-simplify F08-chords.dorico out.dorico --players "Double Bass" --max kNone`,
+open, export PDFs, compare the chord text of the parts (`pdftotext`).
+
+### CHORD-4 · Alterations
+`Observed` · 6.2.40 · fixture: — · check none · repro: pending
+
+`definition/alterations` is a list of `alteration` records with `type` (`kAltered`, `kSuspended`, …) and
+`degreeAndAdjustment` (`degree`, `adjustment` `kSharp`/`kFlat`/`kUnaltered`); e.g. C13(♯11): `quality
+kMajor`, `interval k13`, alteration `kAltered` 11 `kSharp`; Bsus4(9): `quality kNoThird`, `interval k9`,
+alteration `kSuspended` 4. Seen in corpus K.
+
 ## Property index
 
 | ID | Status | Versions | Fixture | Repro |
@@ -720,6 +744,8 @@ Control API, Dorico wrote identical entries.
 | LIB-3 | Confirmed / Hypothesis | 6.2.31 | — | pending |
 | CHORD-1 | Observed | 6.2.40 | F08 | yes |
 | CHORD-2 | Confirmed | 6.2.40 | F08 | yes |
+| CHORD-3 | Confirmed | 6.2.40 | F08 | yes |
+| CHORD-4 | Observed | 6.2.40 | — | pending |
 
 ## Open questions
 
