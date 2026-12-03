@@ -33,5 +33,20 @@ behaviour is understood.
 ## Fixture rules
 
 - Made from scratch in Dorico, following a recipe; no third-party music, no personal data in Project Info.
-- Saved once, with no other change; Dorico version recorded in `fixtures/versions.md`.
+- Saved once, then anonymized with `dorico-bridge anonymize` (Dorico stores the path it was saved to, which
+  contains the user name, and a preview image); no other change. Dorico version recorded in
+  `fixtures/versions.md`.
 - Small. Remove nothing by hand from a saved fixture: edited files are produced by `run.py --write`.
+
+## What may be shared
+
+This repository describes a file format. Everything in it must be about the format, never about someone's
+music:
+
+- No real titles, names (composers, lyricists, performers, users), lyrics or passages of real pieces, also not
+  as examples in SPEC.md, checks or issues. Use made-up values (`Song`, `Jan Kowalski`, `la la la`).
+- No projects other than fixtures made from recipes; never a project you work on, even anonymized:
+  anonymizing removes Project Info and paths, not the music, the text or names given to styles and templates.
+- `dorico-bridge contribute` enforces this: it refuses changes that contain the names, titles or lyric
+  phrases of the projects used in learning sessions, or of projects you list with
+  `dorico-bridge private-terms add PROJECT` (the list stays on your computer).
