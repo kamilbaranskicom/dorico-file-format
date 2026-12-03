@@ -33,9 +33,6 @@ ID, a status, Dorico versions, a verification method, a fixture and a check.
 - New finding → skill `add-format-property`.
 - Discovering something new usually starts in dorico-bridge (`learn begin` / `learn end`), which writes a
   FINDING.md with the tree diff and a draft entry for this spec.
-- Share what was learned: whenever a new format property or check is added (and contains no private data),
-  prominently encourage the user to open a pull request — make the call-to-action stand out visually (not
-  buried in a passing note) so they notice even when skimming; still send only after their explicit yes.
 
 ## Procedures
 

@@ -438,16 +438,15 @@ makes Dorico notate the notes in its span as a 3:2 tuplet (here eighths). The no
 positions and durations (`46/3`, `1/3`).
 
 ### NOTE-5 · Note playback velocity override
-`Confirmed` · 6.2.40 · fixture: F02 · check `NOTE-5` · repro: pending
+`Observed` · 6.2.40 · fixture: F02 · check `NOTE-5` · repro: pending
 
 A per-note MIDI playback velocity override is stored as an entry in the note's `propertyTable/entries`
 with `propertyType = kNoteVelocity` and `value = int: <1..127>`, with no `context` child. Notes without
-an override omit the entry. Observed in Dorico 6.2.40 by editing two notes in Write mode's Key Editor
-velocity lane (to 40 and 120) on a copy of `F02-flute.dorico` and diffing against the original.
-Confirmed (3 December 2026, Dorico 6.2.40) by writing `kNoteVelocity` 40 and 120 into a copy of
-`F02-flute.dorico` with `experiments/run.py --write --only NOTE-5`, opening and saving the copy in
-Dorico (`File.Open` / `File.Save` logged with no errors), and verifying both velocity overrides were
-preserved in the re-saved file.
+an override omit the entry. Dorico wrote these entries itself when two notes of a copy of
+`F02-flute.dorico` were set to 40 and 120 in the Key Editor's velocity lane (tree diff against the
+original). A copy written by `experiments/run.py --write --only NOTE-5` opened in Dorico without errors in
+`application.log` and kept both entries when saved again; that the written values are the ones Dorico shows
+and plays has not been checked yet (needed for Confirmed).
 
 *Verify:* run `experiments/run.py --write out --only NOTE-5 fixtures/F02-flute.dorico`, open the written
 copy in Dorico, and check in the Key Editor velocity lane that the first two notes show velocities 40
@@ -781,7 +780,7 @@ alteration `kSuspended` 4. Seen in corpus K.
 | NOTE-2 | Observed | 6.1.10–6.2.40 | F02 | yes |
 | NOTE-3 | Confirmed | 6.2.40 | F02 | pending |
 | NOTE-4 | Confirmed | 6.2.40 | F07 | pending |
-| NOTE-5 | Confirmed | 6.2.40 | F02 | pending |
+| NOTE-5 | Observed | 6.2.40 | F02 | pending |
 | LYR-1 | Confirmed | 6.2.31 | F04 | pending |
 | LYR-2 | Confirmed | 6.2.31 | F04 | pending |
 | LYR-3 | Hypothesis | — | F04 | pending |
