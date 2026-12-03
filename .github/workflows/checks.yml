@@ -1,0 +1,22 @@
+name: checks
+on:
+  pull_request:
+  push:
+    branches: [main]
+jobs:
+  checks:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Checks of SPEC.md on the fixtures
+        run: python3 experiments/run.py --fixtures
+      - name: Contribution checks (English, projects, private data, size)
+        if: github.event_name == 'pull_request'
+        run: |
+          pip install --quiet git+https://github.com/kamilbaranskicom/dorico-bridge
+          dorico-bridge contribute --check-only --repo . --base "origin/${{ github.base_ref }}"
