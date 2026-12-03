@@ -308,11 +308,11 @@ def flows(d):
 @check("TIME-2")
 def _(c):
     d = c.doc()
+    known = {"kGlobalTimebaseStream", "kPlayerStream", "kInstrumentStaveStream", "kVoiceStream", "kAutomationStream"}
     for f in flows(d):
         types = list(streams(d, f).values())
         expect(types.count("kGlobalTimebaseStream") == 1, "flow without exactly one time-base stream")
-        expect(set(types) <= {"kGlobalTimebaseStream", "kPlayerStream", "kInstrumentStaveStream", "kVoiceStream"},
-               "unknown stream types %s" % (set(types) - {"kGlobalTimebaseStream", "kPlayerStream", "kInstrumentStaveStream", "kVoiceStream"}))
+        expect(set(types) <= known, "unknown stream types %s" % (set(types) - known))
 
 
 @check("TIME-3")
@@ -385,6 +385,22 @@ def _(c):
     got = [(d.get(e, "pitch"), prop(d, e, "kNoteSpelling")) for e in notes(d)]
     expect(all(s is not None for _, s in got), "notes without kNoteSpelling: %s" % got)
     return str(got)
+
+
+@check("NOTE-5")
+def _(c):
+    d = c.doc()
+    found = []
+    for e in notes(d):
+        v = prop(d, e, "kNoteVelocity")
+        if v is None:
+            continue
+        m = re.fullmatch(r"int:\s*(\d+)", v)
+        expect(m is not None and 1 <= int(m.group(1)) <= 127, "unexpected kNoteVelocity value %r" % v)
+        found.append((d.get(e, "eventID"), int(m.group(1))))
+    if not found:
+        raise Skip("no kNoteVelocity overrides in this file")
+    return "%d velocity override(s): %s" % (len(found), found[:10])
 
 
 @check("LYR-1", fixtures=["F04"])
@@ -626,6 +642,18 @@ def _(c, out):
         ent.append(d.Node("entry", [d.A("propertyType", ptype), d.A("value", val)]))
     d.save(out)
     return "The cue in the oboe is shown one octave lower with stems down."
+
+
+@write("NOTE-5", fixtures=["F02"])
+def _(c, out):
+    d = c.doc()
+    ns = notes(d)
+    expect(len(ns) >= 2, "need at least 2 notes")
+    for note, vel in zip(ns[:2], (40, 120)):
+        ent = d.list_of(d.child(note, "propertyTable"), "entries")
+        ent.append(d.Node("entry", [d.A("propertyType", "kNoteVelocity"), d.A("value", "int: %d" % vel)]))
+    d.save(out)
+    return "First two notes show playback velocities 40 and 120 in the Key Editor velocity lane; no log errors."
 
 
 # ------------------------------------------------------------------------------------------- main

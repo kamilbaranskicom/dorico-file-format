@@ -360,6 +360,7 @@ position of the rehearsal mark placed there. Confirmed because events written at
 | `kPlayerStream` | one per player |
 | `kInstrumentStaveStream` | one per staff: cues*, dynamics, slash regions, harp pedals |
 | `kVoiceStream` | one per voice: notes*, rests, lyrics*, slurs, tuplets*, playing techniques*, glissandi, trills |
+| `kAutomationStream` | Play-mode automation lanes (observed empty in projects saved by 6.2.40) |
 
 \* Confirmed by writing that event type into that stream (W).
 
@@ -435,6 +436,22 @@ A `TupletEventDefinition` in the same voice (position, duration = span) with
 `tupletDefinition = steamVariantList:list: {int: 3}, {int: 2}, {list: {int: 7}, {int: 0}}, {bool: true}`
 makes Dorico notate the notes in its span as a 3:2 tuplet (here eighths). The notes keep their real
 positions and durations (`46/3`, `1/3`).
+
+### NOTE-5 · Note playback velocity override
+`Confirmed` · 6.2.40 · fixture: F02 · check `NOTE-5` · repro: pending
+
+A per-note MIDI playback velocity override is stored as an entry in the note's `propertyTable/entries`
+with `propertyType = kNoteVelocity` and `value = int: <1..127>`, with no `context` child. Notes without
+an override omit the entry. Observed in Dorico 6.2.40 by editing two notes in Write mode's Key Editor
+velocity lane (to 40 and 120) on a copy of `F02-flute.dorico` and diffing against the original.
+Confirmed (3 December 2026, Dorico 6.2.40) by writing `kNoteVelocity` 40 and 120 into a copy of
+`F02-flute.dorico` with `experiments/run.py --write --only NOTE-5`, opening and saving the copy in
+Dorico (`File.Open` / `File.Save` logged with no errors), and verifying both velocity overrides were
+preserved in the re-saved file.
+
+*Verify:* run `experiments/run.py --write out --only NOTE-5 fixtures/F02-flute.dorico`, open the written
+copy in Dorico, and check in the Key Editor velocity lane that the first two notes show velocities 40
+and 120 with no errors in `application.log`.
 
 ---
 
@@ -764,6 +781,7 @@ alteration `kSuspended` 4. Seen in corpus K.
 | NOTE-2 | Observed | 6.1.10–6.2.40 | F02 | yes |
 | NOTE-3 | Confirmed | 6.2.40 | F02 | pending |
 | NOTE-4 | Confirmed | 6.2.40 | F07 | pending |
+| NOTE-5 | Confirmed | 6.2.40 | F02 | pending |
 | LYR-1 | Confirmed | 6.2.31 | F04 | pending |
 | LYR-2 | Confirmed | 6.2.31 | F04 | pending |
 | LYR-3 | Hypothesis | — | F04 | pending |
