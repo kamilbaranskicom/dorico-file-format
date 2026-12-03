@@ -515,8 +515,14 @@ number is not stored; Dorico computes it. Changing `customSuffix` changed the pr
 
 `BreakEventDefinition` in the time-base stream: `position`, `breakType` (`kSystemBreak`, `kFrameBreak`),
 `layoutIDWithFrameChainID = steamVariantList:list: {int: <layoutID>}, {int: 0}, {bool: false}`, and a
-property table (for example `kWaitForSystemBreak`). A break written for one layout appears only in that
-layout. A cloned layout does not inherit the original's breaks.
+`propertyTable`. A break written for one layout appears only in that layout. A cloned layout does not
+inherit the original's breaks.
+
+Setting *Wait for next system break* adds an entry to `propertyTable/entries`: `propertyType =
+"kWaitForSystemBreak"`, `value = "null: "`, and `context` with the same `layoutIDWithFrameChainID`,
+`blockInstanceID = "-1"` and `propertyOffset = ""`. *Verified (6.2.40):* writing a `kSystemBreak` with
+`kWaitForSystemBreak` followed by a closing `kSystemBreak` or `kFrameBreak` kept irregular 5- and 6-bar
+phrases on a single system in Dorico's exported PDFs, with no errors in `application.log`.
 
 ---
 
@@ -630,7 +636,9 @@ Cloning a part layout, giving it a new `layoutID` and `layoutName`, and pointing
 Every `layout/layoutOptions` holds the whole Layout Options dialog for that layout, grouped as in the dialog:
 `barNumberLayoutOptions` (`barNumberFrequency` `kEverySystem` | `kEveryBar` | `kEveryNBars` with
 `barNumberInterval`, `barNumberPlacement`, `barNumberEnclosureType`, ...), `pageSizeAndMarginOptions`,
-`pageNumberOptions`, `barlineLayoutOptions`, `staffLabelLayoutOptions`, `verticalStaveGapOptions`, plus single
+`pageNumberOptions`, `barlineLayoutOptions`, `staffLabelLayoutOptions`, `verticalStaveGapOptions`,
+`verticalJustificationOptions` (`justificationThreshold`, `staveGapJustificationThreshold` — percentage
+thresholds for vertical page justification), plus single
 values such as `defaultSpaceSize` and `pagePairSetEntityID`. Defaults for new layouts are in
 `scoreOptions/defaultLayoutOptionsMap`. *Verified:* changing `barNumberFrequency` of F02's full score from
 `kEverySystem` to `kEveryBar` in the file made Dorico show the bar number of bar 2 in the exported PDF, with
@@ -650,9 +658,11 @@ presets (A4 = 594 × 841, A3 = 841 × 1189; the exported PDFs are 595 × 842 and
 `parentEntityID`) in `library/pagePairDefinitionSets` of `score.dtn` (the same sets are in
 `scorelibrary.dtn`). Its `frameChainDefinitions/textFrameChains` are the text frames:
 `frameChainDefinitionID` and `contentSource/defaultContent/paragraphs/paragraph` with `paragraphStyleID` and
-`fragments/fragment/content`. Tokens are written `{@name@}` in the content, in camel case
-(`{@flowComposer@}`; Dorico's documentation also accepts lower case). Resolving `{@projectX@}` from
-`info/x` and `{@flowX@}` from `flow/flowInfo/x` reproduced the headers of 10 projects' PDFs.
+`fragments/fragment/content` plus `textFragmentStyle/localStyle` (`fontName`, `fontStyle`, `fontSize`, and
+optional `foreground/name` as a hex colour string such as `#808080`, confirmed in 6.2.40 PDFs). Tokens are
+written `{@name@}` in the content, in camel case (`{@flowComposer@}`; Dorico's documentation also accepts
+lower case). Resolving `{@projectX@}` from `info/x` and `{@flowX@}` from `flow/flowInfo/x` reproduced the
+headers of 10 projects' PDFs.
 
 ### LAY-6 · Export folders are absolute paths in `workspace.xml`
 `Observed` · 6.2.40 · 3 projects · check: none (outside the trees) · repro: pending
@@ -661,6 +671,30 @@ presets (A4 = 594 × 841, A3 = 841 × 1189; the exported PDFs are 595 × 842 and
 for layouts with their own setting, `defaultgraphicdestinationdirectory` per layout, and
 `folderpathforexportedfiles`. Layouts without an entry export next to the project file. Because the paths are
 absolute, a copy of a project exports into the original's folder unless they are changed.
+
+### LAY-7 · Per-system horizontal indents (`systemIndents`)
+`Confirmed` · write tests 6.2.40 · fixture: F02 · check `LAY-7` · repro: pending
+
+Engrave-mode horizontal indents on individual systems (e.g. narrowing a short 2- or 3-bar system inside a
+4-bars-per-system layout) are stored inside each `layout`'s `spacingAdjustments` list:
+
+```
+layout/spacingAdjustments/
+  flowSpacingAdjustments (flowID = "0")/
+    flowAdjustments/
+      adjustments (empty or list)
+      horizontalAdjustments/
+        adjustment/
+          location/frameChainID (frameChainDefinitionID = "0", isLayoutSpecific = "false")
+          adjustments (empty or list)
+          systemIndentsList/
+            systemIndents (position = "<bar start>", leftIndent = "0", rightIndent = "47")
+```
+
+`position` is the rational quarter-note start position of the system's first bar; `leftIndent` and
+`rightIndent` are in staff spaces. *Verified (6.2.40):* writing a `systemIndents` entry with `rightIndent`
+47–50 at a 2-bar system's start position narrowed that system to half page width in Dorico's exported PDFs,
+with no errors in `application.log`.
 
 ### INFO-1 · Project Info
 `Confirmed` · 6.1.10–6.2.40; write test 6.2.40 · fixture: F02 · check `INFO-1` · repro: pending
