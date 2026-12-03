@@ -442,6 +442,47 @@ def _(c):
     return str(vis)
 
 
+@check("CHORD-1", fixtures=["F08"])
+def _(c):
+    d = c.doc()
+    ev = d.find("ChordSymbolEventDefinition")
+    def first(e, name):
+        for x in d.walk(e):
+            if x[0] == "a" and d.name(x) == name:
+                return d.val(x)
+    got = [(d.get(e, "position"), first(e, "noteName"), first(e, "quality"), first(e, "interval")) for e in ev]
+    expect(got == [("0", "C", "kMajor", "kNone"), ("4", "G", "kMajor", "k7")], "chord symbols %s" % got)
+    return str(got)
+
+
+@check("TREE-3")
+def _(c):
+    d = c.doc()
+    ctx = {"global": 0, "local": 0, "other": 0}
+    for e in d.find("entry"):
+        cx = d.child(e, "context")
+        if cx is None:
+            continue
+        v = d.get(cx, "layoutIDWithFrameChainID") or ""
+        ctx["global" if v.startswith("steamVariantList:list: {int: -1}") else "local" if v.startswith("steamVariantList:list: {int:") else "other"] += 1
+    return str(ctx)
+
+
+@write("CHORD-2/TREE-3", fixtures=["F08"])
+def _(c, out):
+    d = c.doc()
+    for e in d.find("ChordSymbolEventDefinition"):
+        ent = d.list_of(d.child(e, "propertyTable"), "entries")
+        for off in ("2:0:0:0", "2:2:0:0"):
+            ent.append(d.Node("entry", [
+                d.A("propertyType", "kChordSymbolEraseBackground"), d.A("value", "null: "),
+                d.Node("context", [d.A("layoutIDWithFrameChainID", "steamVariantList:list: {int: -1}, {int: -1}, {bool: false}"),
+                                   d.A("blockInstanceID", "-1"), d.A("propertyOffset", 'string: "%s"' % off),
+                                   d.A("assignedStaveType", "kNormal")])]))
+    d.save(out)
+    return "Both chord symbols have Erase background switched on in every layout (Properties panel shows it set globally)."
+
+
 @check("LIB-1")
 def _(c):
     d = c.doc("scorelibrary.dtn")

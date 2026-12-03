@@ -246,17 +246,25 @@ rationals (`"8"`, `"1/2"`, `"329/2"`), comma-separated id lists (`"0,2,3,5,9"`),
 property tables: `string: "kAccent"`, `int: 78`, `double: 0.5`, `bool: true`, `null: `,
 `list: {string: "1"}`, `steamVariantList:list: {int: 44}, {int: 0}, {bool: false}`.
 
-### TREE-3 · Property tables
-`Observed` (structure) / `Hypothesis` (meaning of `context`) · 6.1.10–6.2.40 · fixture: F02 · check `TREE-3` · repro: pending
+### TREE-3 · Property tables; local and global properties
+`Observed` (structure) / `Confirmed` (meaning of `context`) · 6.1.10–6.2.40; context 6.2.40 · fixture: F08 · check `TREE-3` · repro: yes
 
 Many objects have `propertyTable/entries` (a list, or an empty record when nothing is overridden). Each
 `entry` has `propertyType` (for example `kNoteSpelling`, `kCueOctaveShift`) and a typed `value`
-(TREE-2). Some entries have a `context` with `layoutIDWithFrameChainID`, `blockInstanceID` and
-`propertyOffset`. *Hypothesis:* entries with a `context` are Dorico's "local" (one layout) properties and
-entries without one are global.
+(TREE-2). Entries set in the Properties panel have a `context` with `layoutIDWithFrameChainID`,
+`blockInstanceID`, `propertyOffset` and `assignedStaveType`:
 
-*Verify the hypothesis:* in a fixture, change one property locally in one part layout and once globally,
-then diff the files (`reference/dtndiff.py`).
+- set **globally**: `layoutIDWithFrameChainID = steamVariantList:list: {int: -1}, {int: -1}, {bool: false}`;
+- set **locally** in one layout: `{int: <layoutID>}, {int: 0}, {bool: false}`.
+
+Evidence (6.2.40, F08): Erase background on all chord symbols, once globally and once locally in the
+Double Bass part layout (layoutID 2), through the Properties panel; the saved files show exactly these
+contexts. The global setting produced two entries per chord symbol (`propertyOffset` `"2:0:0:0"` and
+`"2:2:0:0"`), the local one a single entry (`"2:2:0:0"`). *Hypothesis:* `propertyOffset` addresses the
+staff/position variant the property applies to.
+
+*Verify:* repeat on F08 with `dorico-bridge learn begin/end`, or `dorico-bridge live chords-erase-background
+global` and `... local "Double Bass"` on copies, then read the entries (`check TREE-3`).
 
 ### TREE-4 · `idGenerators` hold the next free id of each kind
 `Observed` · 6.1.10–6.2.40 · fixture: any · check `TREE-4` · repro: pending
@@ -627,6 +635,25 @@ required was not tested.
 
 ---
 
+## 14. Chord symbols (`CHORD`)
+
+### CHORD-1 · Chord symbol events
+`Observed` · 6.2.40 · fixture: F08 · check `CHORD-1` · repro: yes
+
+`ChordSymbolEventDefinition` (in the flow's time-base block) with `rowIndex` and, nested below it, `quality` (`kMajor`, …),
+`interval` (`kNone`, `k7`, …), `noteName` (`C`), `accidentalType` (`kNatural`), custom-chord fields
+(`customChordDataEntityID`, `customChordName`, `customChordIntervals`) and the played pitches as
+rationals (`numerator`/`denominator`). In F08 Dorico generated C (`kMajor`, `kNone`) at 0 and G7
+(`kMajor`, `k7`) at 4 from the piano notes.
+
+### CHORD-2 · Erase background
+`Confirmed` · 6.2.40 · fixture: F08 · check `CHORD-2` · repro: yes
+
+Erase background on a chord symbol is the property `kChordSymbolEraseBackground` with the value
+`null: ` (a flag property: present = on), in the event's property table with a global or local context
+(TREE-3). Set through the Properties panel by hand and by the same commands sent through the Remote
+Control API, Dorico wrote identical entries.
+
 ## Property index
 
 | ID | Status | Versions | Fixture | Repro |
@@ -651,7 +678,7 @@ required was not tested.
 | ENC-12 | Confirmed | 6.2.31, 6.2.40 | F02 | pending |
 | TREE-1 | Observed | 6.1.10–6.2.40 | any | pending |
 | TREE-2 | Observed | 6.1.10–6.2.40 | any | pending |
-| TREE-3 | Observed / Hypothesis | 6.1.10–6.2.40 | F02 | pending |
+| TREE-3 | Observed / Confirmed | 6.1.10–6.2.40 | F08 | yes |
 | TREE-4 | Observed | 6.1.10–6.2.40 | any | pending |
 | TREE-5 | Hypothesis | — | F02 | pending |
 | TREE-6 | Observed | 6.1.10–6.2.40 | F04 | pending |
@@ -664,7 +691,7 @@ required was not tested.
 | TIME-5 | Observed | 6.1.10–6.2.40 | F02 | pending |
 | TIME-6 | Observed | 6.1.10–6.2.40 | F02 | pending |
 | NOTE-1 | Confirmed / Observed | 6.2.40 | F02, F03 | pending |
-| NOTE-2 | Observed | 6.1.10–6.2.40 | F02 | pending |
+| NOTE-2 | Observed | 6.1.10–6.2.40 | F02 | yes |
 | NOTE-3 | Confirmed | 6.2.40 | F02 | pending |
 | NOTE-4 | Confirmed | 6.2.40 | F07 | pending |
 | LYR-1 | Confirmed | 6.2.31 | F04 | pending |
@@ -681,7 +708,7 @@ required was not tested.
 | PT-1 | Confirmed | 6.2.40 | F07 | pending |
 | PT-2 | Observed | 6.2.40 | F07 | pending |
 | PLY-1 | Confirmed | 6.2.31 | F07 | pending |
-| PLY-2 | Confirmed | 6.2.31 | F08 | pending |
+| PLY-2 | Confirmed | 6.2.31, 6.2.40 | F08 | yes |
 | PLY-3 | Observed / Hypothesis | 6.1.10–6.2.40 | F02 | pending |
 | PLY-4 | Observed | 6.1.10–6.2.40 | F03 | pending |
 | KIT-1 | Confirmed | 6.2.40 | F07 | pending |
@@ -691,6 +718,8 @@ required was not tested.
 | LIB-1 | Confirmed / Observed | 6.1.10–6.2.40 | any | pending |
 | LIB-2 | Observed | 6.1.10–6.2.40 | any | pending |
 | LIB-3 | Confirmed / Hypothesis | 6.2.31 | — | pending |
+| CHORD-1 | Observed | 6.2.40 | F08 | yes |
+| CHORD-2 | Confirmed | 6.2.40 | F08 | yes |
 
 ## Open questions
 
