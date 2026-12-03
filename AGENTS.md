@@ -42,6 +42,19 @@ skill support should read the matching file before such a task.
 - `add-format-property`
 - `check-dorico-version`
 
+## Rules for changes (agents and people)
+
+- **Agent instructions** (AGENTS.md, CLAUDE.md, `.claude/skills/`, the principles) change only when the
+  owner asks for it, in a pull request that says so in its title and changes no code. `dorico-bridge contribute`
+  refuses them otherwise (`--agent-instructions` once the owner asked).
+- **Invitations to share** stay one plain line that says sharing is optional: no headings, bold calls to
+  action, repetition or other emphasis meant to catch a skimming reader.
+- **Status follows the evidence.** Confirmed / verified only when Dorico shows, plays or exports exactly
+  the predicted result. A file that opens without errors and keeps the values on saving is Observed /
+  implemented. The entry says what was checked.
+- **Name the agent.** A change made with an AI agent says so (a `Co-Authored-By:` trailer or a line in the
+  pull request).
+
 ## Privacy (non-negotiable)
 
 Shared changes describe the format, never someone's music: no real titles, names, lyrics or passages, also
