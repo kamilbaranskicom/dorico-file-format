@@ -608,6 +608,52 @@ frame chains and page templates). Enum options are stored by name (`kAlwaysInser
 Cloning a part layout, giving it a new `layoutID` and `layoutName`, and pointing its
 `LayoutPlayerDefinition` at another player produced a working part layout.
 
+### LAY-3 · Layout Options are stored per layout, by option name
+`Confirmed` · 6.1.10–6.2.40; write test 6.2.40 · fixture: F02 · check `LAY-3` · repro: pending
+
+Every `layout/layoutOptions` holds the whole Layout Options dialog for that layout, grouped as in the dialog:
+`barNumberLayoutOptions` (`barNumberFrequency` `kEverySystem` | `kEveryBar` | `kEveryNBars` with
+`barNumberInterval`, `barNumberPlacement`, `barNumberEnclosureType`, ...), `pageSizeAndMarginOptions`,
+`pageNumberOptions`, `barlineLayoutOptions`, `staffLabelLayoutOptions`, `verticalStaveGapOptions`, plus single
+values such as `defaultSpaceSize` and `pagePairSetEntityID`. Defaults for new layouts are in
+`scoreOptions/defaultLayoutOptionsMap`. *Verified:* changing `barNumberFrequency` of F02's full score from
+`kEverySystem` to `kEveryBar` in the file made Dorico show the bar number of bar 2 in the exported PDF, with
+no errors in `application.log`.
+
+### LAY-4 · Page size in points
+`Confirmed` · write test 6.2.40 · fixture: F02 · check `LAY-3` · repro: pending
+
+`pageSizeAndMarginOptions/pageWidth` and `pageHeight` are PostScript points, rounded down by Dorico for its
+presets (A4 = 594 × 841, A3 = 841 × 1189; the exported PDFs are 595 × 842 and 842 × 1191). Setting
+612 × 792 in the file produced a 612 × 792 pt (Letter) PDF. Landscape is width > height.
+
+### LAY-5 · Page templates hold text frames with tokens
+`Observed` · 6.2.40 · fixture: F02 · check `LAY-5` · repro: pending
+
+`layoutOptions/pagePairSetEntityID` names a `PagePairDefinitionSetDefinition` (`entityID`, `name`,
+`parentEntityID`) in `library/pagePairDefinitionSets` of `score.dtn` (the same sets are in
+`scorelibrary.dtn`). Its `frameChainDefinitions/textFrameChains` are the text frames:
+`frameChainDefinitionID` and `contentSource/defaultContent/paragraphs/paragraph` with `paragraphStyleID` and
+`fragments/fragment/content`. Tokens are written `{@name@}` in the content, in camel case
+(`{@flowComposer@}`; Dorico's documentation also accepts lower case). Resolving `{@projectX@}` from
+`info/x` and `{@flowX@}` from `flow/flowInfo/x` reproduced the headers of 10 projects' PDFs.
+
+### LAY-6 · Export folders are absolute paths in `workspace.xml`
+`Observed` · 6.2.40 · 3 projects · check: none (outside the trees) · repro: pending
+
+`supplementary_data/workspace/workspace.xml` stores where Print/Export writes: `GraphicDestinationFolder/value`
+for layouts with their own setting, `defaultgraphicdestinationdirectory` per layout, and
+`folderpathforexportedfiles`. Layouts without an entry export next to the project file. Because the paths are
+absolute, a copy of a project exports into the original's folder unless they are changed.
+
+### INFO-1 · Project Info
+`Confirmed` · 6.1.10–6.2.40; write test 6.2.40 · fixture: F02 · check `INFO-1` · repro: pending
+
+`kScore/info` holds the project fields (`title`, `subtitle`, `dedication`, `composer`, `arranger`,
+`lyricist`, `artist`, `copyist`, `publisher`, `editor`, `copyright`, `workNumber`, `composerDates`,
+`compositionYear`, `otherInfo`, and dates, versions and paths written by Dorico); each `flow/flowInfo` holds
+the same fields for that flow. Setting `info/composer` in the file showed it in the PDF header.
+
 ---
 
 ## 13. Library (`LIB`)

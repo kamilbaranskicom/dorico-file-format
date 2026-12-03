@@ -483,6 +483,46 @@ def _(c, out):
     return "Both chord symbols have Erase background switched on in every layout (Properties panel shows it set globally)."
 
 
+@check("LAY-3")
+def _(c):
+    d = c.doc()
+    out = []
+    for l in d.find("layout"):
+        lo = d.child(l, "layoutOptions")
+        ps, bn = d.child(lo, "pageSizeAndMarginOptions"), d.child(lo, "barNumberLayoutOptions")
+        assert ps is not None and bn is not None, "layout %s lacks page size or bar number options" % d.get(l, "layoutName")
+        w, h = float(d.get(ps, "pageWidth")), float(d.get(ps, "pageHeight"))
+        assert 100 < w < 3000 and 100 < h < 3000, (w, h)
+        assert d.get(bn, "barNumberFrequency").startswith("k")
+        out.append("%s %gx%g %s" % (d.get(l, "layoutName"), w, h, d.get(bn, "barNumberFrequency")))
+    return "; ".join(out)
+
+
+@check("LAY-5")
+def _(c):
+    d = c.doc()
+    sets = {d.get(s, "entityID") for s in d.find("PagePairDefinitionSetDefinition")}
+    for l in d.find("layout"):
+        sid = d.get(d.child(l, "layoutOptions"), "pagePairSetEntityID")
+        assert sid in sets, "layout %s uses unknown page set %s" % (d.get(l, "layoutName"), sid)
+    tokens = set()
+    for x in d.walk():
+        if x[0] == "a" and d.name(x) == "content":
+            tokens |= set(re.findall(r"\{@([^{}@]*)@\}", d.val(x) or ""))
+    assert tokens, "no tokens in text frames"
+    return ", ".join(sorted(tokens))
+
+
+@check("INFO-1")
+def _(c):
+    d = c.doc()
+    info = next(n for n in d.find("info") if d.child(n, "title") is not None)
+    for f in ("title", "composer", "lyricist", "copyright"):
+        assert d.child(info, f) is not None, f
+    assert all(d.child(fl, "flowInfo") is not None for fl in d.find("flow"))
+    return "title=%r" % d.get(info, "title")
+
+
 @check("LIB-1")
 def _(c):
     d = c.doc("scorelibrary.dtn")
