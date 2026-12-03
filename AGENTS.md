@@ -50,6 +50,12 @@ skill support should read the matching file before such a task.
 - **Invitations to share** must be seen: after a finding, end the reply with a short block of its own (a
   bold line or small heading) that says what would be shared, that sharing is optional, and how (`contribute`).
   Once per finding, not in every reply; nothing is sent without the user's yes.
+- **Sharing Dorico with other agents.** Several agents may work at once (one reviewing pull requests, another
+  editing a score). Say who you are (`DORICO_BRIDGE_AGENT="<agent and model>"`) and reserve Dorico before live
+  work (`dorico_reserve` / `dorico-bridge live reserve TASK`; multi-step workflows reserve by themselves). A
+  BUSY answer names who works on what: wait the time it gives or do file-layer work meanwhile; never retry in
+  a loop or work around it. When done, `dorico_finish` (saves and closes what you opened, releases). Leaving a
+  project open is fine while you keep working on it; say so in the reservation's task, so others know.
 - **Status follows the evidence.** Confirmed / verified only when Dorico shows, plays or exports exactly
   the predicted result. A file that opens without errors and keeps the values on saving is Observed /
   implemented. The entry says what was checked.
