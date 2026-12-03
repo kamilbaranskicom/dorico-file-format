@@ -438,15 +438,16 @@ makes Dorico notate the notes in its span as a 3:2 tuplet (here eighths). The no
 positions and durations (`46/3`, `1/3`).
 
 ### NOTE-5 · Note playback velocity override
-`Observed` · 6.2.40 · fixture: F02 · check `NOTE-5` · repro: pending
+`Confirmed` · 6.2.40 · fixture: F02 · check `NOTE-5` · repro: pending
 
 A per-note MIDI playback velocity override is stored as an entry in the note's `propertyTable/entries`
 with `propertyType = kNoteVelocity` and `value = int: <1..127>`, with no `context` child. Notes without
 an override omit the entry. Dorico wrote these entries itself when two notes of a copy of
 `F02-flute.dorico` were set to 40 and 120 in the Key Editor's velocity lane (tree diff against the
-original). A copy written by `experiments/run.py --write --only NOTE-5` opened in Dorico without errors in
-`application.log` and kept both entries when saved again; that the written values are the ones Dorico shows
-and plays has not been checked yet (needed for Confirmed).
+original). *Confirmed:* the copy written by `experiments/run.py --write --only NOTE-5` opened without errors
+in `application.log`, and its MIDI export (File › Export › MIDI, logged as
+`File.Export?FilterID=MIDIFileExportFilter`) plays the first two notes with velocities 40 and 120 and the
+others with the default 100.
 
 *Verify:* run `experiments/run.py --write out --only NOTE-5 fixtures/F02-flute.dorico`, open the written
 copy in Dorico, and check in the Key Editor velocity lane that the first two notes show velocities 40
@@ -814,7 +815,7 @@ alteration `kSuspended` 4. Seen in corpus K.
 | NOTE-2 | Observed | 6.1.10–6.2.40 | F02 | yes |
 | NOTE-3 | Confirmed | 6.2.40 | F02 | pending |
 | NOTE-4 | Confirmed | 6.2.40 | F07 | pending |
-| NOTE-5 | Observed | 6.2.40 | F02 | pending |
+| NOTE-5 | Confirmed | 6.2.40 | F02 | pending |
 | LYR-1 | Confirmed | 6.2.31 | F04 | pending |
 | LYR-2 | Confirmed | 6.2.31 | F04 | pending |
 | LYR-3 | Hypothesis | — | F04 | pending |
@@ -836,8 +837,13 @@ alteration `kSuspended` 4. Seen in corpus K.
 | KIT-2 | Observed | 6.2.40 | F07 | pending |
 | LAY-1 | Observed | 6.1.10–6.2.40 | F02 | pending |
 | LAY-2 | Confirmed | 6.2.31 | F06 | pending |
+| LAY-3 | Confirmed | 6.1.10–6.2.40 | F02 | pending |
+| LAY-4 | Confirmed | 6.2.40 | F02 | pending |
+| LAY-5 | Observed | 6.2.40 | F02 | pending |
+| LAY-6 | Observed | 6.2.40 | — | pending |
 | LAY-7 | Confirmed | 6.2.40 | F02 | pending |
 | LIB-1 | Confirmed / Observed | 6.1.10–6.2.40 | any | pending |
+| INFO-1 | Confirmed | 6.1.10–6.2.40 | F02 | pending |
 | LIB-2 | Observed | 6.1.10–6.2.40 | any | pending |
 | LIB-3 | Confirmed / Hypothesis | 6.2.31 | — | pending |
 | CHORD-1 | Observed | 6.2.40 | F08 | yes |
