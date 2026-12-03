@@ -8,4 +8,5 @@ FX.note(v[1], 1, {1, 2}, 74, "D")
 FX.note(v[1], {3, 2}, {1, 2}, 76, "E")
 FX.note(v[1], 2, 2, 78, "F")
 FX.note(v[1], 4, 4, 79, "G")
+if NO_SAVE then return "built" end
 return FX.save("F02-flute.dorico")

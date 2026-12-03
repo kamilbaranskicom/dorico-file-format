@@ -1,0 +1,16 @@
+{
+ "comment": "Commands sent through Dorico's Remote Control API after the builder, in Write mode with Dorico active, one per step. This is the sequence Dorico logs when a person types Ky-ri-e in the lyrics popover: each accepted syllable is followed by AdvanceLyricInput.",
+ "steps": [
+  "Window.SwitchMode?WindowMode=kWriteMode",
+  "Edit.SelectAll",
+  "NoteInput.StartLyricInput",
+  "NoteInput.AdvanceLyricInput",
+  "NoteInput.AcceptCurrentLyricInput?LyricText=Ky&LyricsEntryAdvanceType=kHyphenateCurrentWord",
+  "NoteInput.AdvanceLyricInput",
+  "NoteInput.AcceptCurrentLyricInput?LyricText=ri&LyricsEntryAdvanceType=kHyphenateCurrentWord",
+  "NoteInput.AdvanceLyricInput",
+  "NoteInput.AcceptCurrentLyricInput?LyricText=e&LyricsEntryAdvanceType=kEndInput",
+  "Edit.SelectNone"
+ ],
+ "status": "EXPERIMENTAL - does not work yet in 6.2.40: through the Remote Control API only an AcceptCurrentLyricInput with LyricsEntryAdvanceType=kEndInput creates a syllable; kHyphenateCurrentWord does not. Enter the lyrics by hand until this is solved."
+}
