@@ -529,6 +529,24 @@ def _(c):
     return ", ".join(sorted(tokens))
 
 
+@check("LAY-7")
+def _(c):
+    d = c.doc()
+    found = []
+    for l in d.find("layout"):
+        sa = d.child(l, "spacingAdjustments")
+        if sa is None or sa[0] == "e":
+            continue
+        for si in d.find("systemIndents", sa):
+            pos, li, ri = d.get(si, "position"), d.get(si, "leftIndent"), d.get(si, "rightIndent")
+            expect(pos is not None and re.fullmatch(r"-?\d+(/\d+)?", pos), "bad systemIndents position %r" % pos)
+            expect(li is not None and ri is not None, "missing leftIndent/rightIndent")
+            found.append((d.get(l, "layoutName"), pos, li, ri))
+    if not found:
+        raise Skip("no systemIndents in this file")
+    return "%d indents: %s" % (len(found), found[:4])
+
+
 @check("INFO-1")
 def _(c):
     d = c.doc()
@@ -654,6 +672,43 @@ def _(c, out):
         ent.append(d.Node("entry", [d.A("propertyType", "kNoteVelocity"), d.A("value", "int: %d" % vel)]))
     d.save(out)
     return "First two notes show playback velocities 40 and 120 in the Key Editor velocity lane; no log errors."
+
+
+@write("LAY-7", fixtures=["F02"])
+def _(c, out):
+    d = c.doc()
+    full = [l for l in d.find("layout") if d.get(l, "layoutType") in ("kFullScore", "kFullScoreLayout")]
+    expect(full, "no full score layout")
+    lay = full[0]
+    sa_idx = next(i for i, ch in enumerate(lay[3]) if d.name(ch) == "spacingAdjustments")
+    lay[3][sa_idx] = ["l", d.key("spacingAdjustments"), 0, [
+        d.Node("flowSpacingAdjustments", [
+            d.A("flowID", "0"),
+            d.Node("flowAdjustments", [
+                d.E("adjustments"),
+                ["l", d.key("horizontalAdjustments"), 0, [
+                    d.Node("adjustment", [
+                        d.Node("location", [
+                            d.Node("frameChainID", [
+                                d.A("frameChainDefinitionID", "0"),
+                                d.A("isLayoutSpecific", "false"),
+                            ])
+                        ]),
+                        d.E("adjustments"),
+                        ["l", d.key("systemIndentsList"), 0, [
+                            d.Node("systemIndents", [
+                                d.A("position", "0"),
+                                d.A("leftIndent", "0"),
+                                d.A("rightIndent", "20"),
+                            ])
+                        ]],
+                    ])
+                ]],
+            ]),
+        ])
+    ]]
+    d.save(out)
+    return "Full score system 1 is narrowed on the right by 20 spaces; no log errors."
 
 
 # ------------------------------------------------------------------------------------------- main
