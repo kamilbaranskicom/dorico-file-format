@@ -8,6 +8,10 @@ obtained that way are not accepted. Do not commit bulk text extracted from the a
 
 ## Report a result on another Dorico version
 
+The quickest report needs no fixtures: run `python3 experiments/run.py` on a few projects saved by your
+Dorico (read-only) and open an issue with the PASS / FAIL / SKIP lines, your Dorico version and OS. Leave out
+private file names; never attach the projects. The full report:
+
 1. Make the fixtures with your Dorico by following their recipes in `fixtures/README.md`.
 2. Run `python3 experiments/run.py fixtures/*.dorico` and, for write experiments,
    `python3 experiments/run.py --write out fixtures/*.dorico`, then open each file in `out/` in Dorico.

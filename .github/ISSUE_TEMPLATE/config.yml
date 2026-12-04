@@ -1,0 +1,8 @@
+blank_issues_enabled: true
+contact_links:
+  - name: Question or idea
+    url: https://github.com/kamilbaranskicom/dorico-file-format/discussions
+    about: 'Questions about the format, ideas and show-and-tell go to Discussions.'
+  - name: Tools (reading, editing, driving Dorico)
+    url: https://github.com/kamilbaranskicom/dorico-bridge/issues/new/choose
+    about: 'Bugs and requests for the tools belong to dorico-bridge.'
