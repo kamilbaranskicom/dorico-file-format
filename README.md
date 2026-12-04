@@ -30,7 +30,7 @@ titles, names, lyrics or projects, only fixtures made from recipes and anonymize
 | [`experiments/survey.py`](experiments/survey.py) | Surveys a large folder of projects (incrementally) and reports what SPEC.md does not cover yet: checks per Dorico version, new structures and values, version differences. |
 | [`reference/dorico_dtn.py`](reference/dorico_dtn.py) | Reference reader and writer (reads the XML variant too). Pure Python 3, no dependencies. |
 | [`reference/dtndiff.py`](reference/dtndiff.py) | Tree diff of two projects, for finding new properties. |
-| [`docs/catalogue.md`](docs/catalogue.md) | Names used in project files (event types, property overrides, …) with the `fileVersion` range of each. |
+| [`docs/catalogue.md`](docs/catalogue.md) | Names used in project files (event types, property overrides, …) with the `fileVersion` range of each; companion files `docs/catalogue-*.md` list event fields, property values, enums, option values, identifier references, format history and container members. |
 | [`CONTRIBUTING.md`](CONTRIBUTING.md) | How to add a property or report a result on a new version. |
 
 ## Quick start

@@ -924,17 +924,53 @@ the block's `events`), open in Dorico, and confirm the dynamic moves to the off-
 ## 16. Catalogue (`CAT`)
 
 ### CAT-1 · Names used in project files
-`Observed` · `fileVersion` 1.476–1.1456 (S1 and corpus K, 2 052 projects) · fixture: — · check none · repro: pending
+`Observed` · `fileVersion` 1.476–1.1456 (S1, S2 and corpus K) · fixture: — · check none · repro: pending
 
 [`docs/catalogue.md`](docs/catalogue.md) lists the children of `kScore`, the `idGenerators` counters, stream
-types, event types (53), element tables, layout types and `propertyType` values (332) found in the projects,
-with the number of projects and the `fileVersion` range of each, and whether this specification mentions the
-name. The list says that a name exists, not what it means: each name used in a property needs its own entry.
-Event types and property overrides depend on the music, so a short range or a low count does not show when a
-name was introduced; paths that do follow the version are listed by `survey.py report` (section 6).
+types, event types, element tables, layout types and `propertyType` values found in the projects, with the
+number of projects and the `fileVersion` range of each, and whether this specification mentions the name.
+Companion files list, for the same projects: the fields of each event type and the kind of each value
+([`catalogue-events.md`](docs/catalogue-events.md)); the kinds and enum values of each property override
+([`catalogue-properties.md`](docs/catalogue-properties.md)); every enum attribute with its values
+([`catalogue-enums.md`](docs/catalogue-enums.md)); ZIP members and XML elements
+([`catalogue-container.md`](docs/catalogue-container.md)). The lists say that a name exists and what kind of
+value it holds, not what it means: each name used in a property needs its own entry. Event types and
+property overrides depend on the music, so a short range or a low count does not show when a name was
+introduced (CAT-3 does).
 
-*Verify:* `python3 experiments/survey.py scan DIR` and then `python3 experiments/survey.py catalogue` on any
-collection of projects; compare with `docs/catalogue.md`.
+*Verify:* `python3 experiments/survey.py scan DIR` and then `python3 experiments/survey.py catalogue --catalogue-out OUT`
+on any collection of projects; compare with the files in `docs/`.
+
+### CAT-2 · Identifier references resolve
+`Observed` · `fileVersion` 1.476–1.1456 (S1, S2 and corpus K) · fixture: — · check none (survey) · repro: pending
+
+Integer identifiers (`…ID` keys) are defined by the list item they belong to (`block/blockID`,
+`eventStream/streamID`, `instrument/instrumentID`, `scorePlayer/playerID`, an event's `eventID`, …) and referred
+to elsewhere under the same name or an alias (`voiceStreamID` → `streamID`, `defaultLogicalStaveID` and
+`logicalStaveIDOverride` → `staveID`, `barDivisionElementID` → `elementID`). For every reference,
+[`docs/catalogue-ids.md`](docs/catalogue-ids.md) gives the number of projects in which all values resolve, the
+number with at least one value that does not, and references to identifiers defined nowhere in `score.dtn`
+(library and playback ids). `-1` means "none" and is ignored.
+
+Most references resolve in every project. Files saved by Dorico itself (S1, S2) also keep references to
+things that no longer exist: `cycleLocators/flowID` (52 projects), the `blockInstanceID` of a property
+override's `context` (19), `instrumentID` in `playModeData` and `flowPlayerInstrument` (37), `layoutID` in staff
+size overrides (2). Readers must tolerate dangling references; whether Dorico cleans them up on opening is
+not known.
+
+*Verify:* as CAT-1; then read `catalogue-ids.md`. A *broken* count above zero names a reference to examine.
+
+### CAT-3 · Format history and option values by `fileVersion`
+`Observed` · `fileVersion` 1.476–1.1456 (S1, S2 and corpus K) · fixture: — · check none (survey) · repro: pending
+
+[`docs/catalogue-history.md`](docs/catalogue-history.md) lists the tree paths that appear (or disappear) at a
+`fileVersion` and are then present in at least 90% of the projects of every later `fileVersion`.
+[`docs/catalogue-options.md`](docs/catalogue-options.md) gives, for each option whose value is a number, a
+boolean or an enum, the most common value per `fileVersion` and the options whose most common value changed.
+The most common value is usually the default of the Dorico version that wrote the file, but it is not proof
+of the default.
+
+*Verify:* as CAT-1.
 
 ---
 
@@ -1021,6 +1057,8 @@ collection of projects; compare with `docs/catalogue.md`.
 | CHORD-5 | Confirmed | 6.2.40 | F08 | yes |
 | DYN-1 | Confirmed | 6.2.40 | — | pending |
 | CAT-1 | Observed | fileVersion 1.476–1.1456 | — | pending |
+| CAT-2 | Observed | fileVersion 1.476–1.1456 | — | pending |
+| CAT-3 | Observed | fileVersion 1.476–1.1456 | — | pending |
 
 ## Open questions
 
