@@ -27,6 +27,7 @@ titles, names, lyrics or projects, only fixtures made from recipes and anonymize
 | [`SPEC.md`](SPEC.md) | The specification: properties with ID, status, versions, verification, fixture, check. |
 | [`fixtures/`](fixtures/) | Minimal test projects and the recipe for each ([`fixtures/README.md`](fixtures/README.md)). |
 | [`experiments/run.py`](experiments/run.py) | Runs the check of each property on project files; writes edited copies for write experiments. |
+| [`experiments/survey.py`](experiments/survey.py) | Surveys a large folder of projects (incrementally) and reports what SPEC.md does not cover yet: checks per Dorico version, new structures and values, version differences. |
 | [`reference/dorico_dtn.py`](reference/dorico_dtn.py) | Reference reader and writer. Pure Python 3, no dependencies. |
 | [`reference/dtndiff.py`](reference/dtndiff.py) | Tree diff of two projects, for finding new properties. |
 | [`CONTRIBUTING.md`](CONTRIBUTING.md) | How to add a property or report a result on a new version. |
@@ -45,6 +46,9 @@ python3 experiments/run.py --write out fixtures/F02-flute.dorico
 
 # what did Dorico change?
 python3 reference/dtndiff.py before.dorico after.dorico
+
+# many projects (any Dorico versions): what is not in SPEC.md yet? Run again to add new files.
+python3 experiments/survey.py scan ~/Documents/Dorico
 ```
 
 Work on copies. Never point the write tools at your only copy of a project.
@@ -59,8 +63,9 @@ check passes on a fixture it is marked `repro: pending` in SPEC.md.
 | Dorico | OS | Checked | Result |
 |---|---|---|---|
 | Pro 6.1.10 – 6.2.40 | macOS | properties, fixtures F02, F08 | see SPEC.md |
-| 6.x | Windows | **wanted** | |
-| 5.x | any | **wanted** | |
+| 1.x – 6.2.40 (`fileVersion` 1.476 – 1.1456) | macOS, Windows | read-only checks on 1 854 projects (`experiments/survey.py`) | encoding (ENC) unchanged; container differences in CONT-1/2/3/7 |
+| 6.x | Windows | write tests **wanted** | |
+| 5.x | any | write tests **wanted** | |
 | Elements, SE | any | **wanted** | |
 
 Each [result report](https://github.com/kamilbaranskicom/dorico-file-format/issues/new?template=result-on-a-dorico-version.md)
