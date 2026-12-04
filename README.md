@@ -11,6 +11,8 @@ it in a form that can be **checked again** on any Dorico version:
 - every property names the **Dorico versions** it was checked in;
 - **fixtures**, minimal projects made from scratch, let anyone repeat the experiments.
 
+![The first bytes of score.dtn in a fixture: the 8-byte header that is always the same (ENC-1), followed by the number of keys, 3,199 (ENC-2)](docs/score-dtn-header.jpg)
+
 Tools built on this knowledge live in a separate repository, [**dorico-bridge**](https://github.com/kamilbaranskicom/dorico-bridge); it can also teach itself new
 properties by watching you do something once in Dorico, and send them here as a pull request.
 
