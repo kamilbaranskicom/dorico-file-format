@@ -4,7 +4,7 @@ Survey a folder of Dorico projects and report what SPEC.md does not cover yet.
 
     python3 experiments/survey.py scan  DIR [DIR ...]   # analyse new or changed .dorico files, then report
     python3 experiments/survey.py report                 # report only, from what was analysed so far
-    python3 experiments/survey.py catalogue              # path-free tables of names used (SPEC.md, CAT-1)
+    python3 experiments/survey.py catalogue              # path-free tables for docs/ (SPEC.md, section CAT)
 
 Built for large, growing collections (several GB, many Dorico versions, files still being copied):
 
@@ -25,8 +25,11 @@ What the report answers:
 4. Paths that exist in some Dorico versions and not in others (format changes between versions).
 5. Coverage: which parts of the tree SPEC.md does not mention, weighted by how many files use them.
 
-Privacy: the analysis keeps only structure (key names, enum names, typed property values, option values that
-are numbers, booleans or enum names, ZIP member and XML element names). It never keeps titles, names, lyrics
+ZIP downloads are read too: a `.zip` holding one or more projects is surveyed as `x.zip::member.dorico`.
+
+Privacy: the analysis keeps only structure (key names, the kind of each value but not the value, enum names,
+typed property values, option values that are numbers, booleans or enum names, which identifier attributes
+resolve, ZIP member and XML element names). It never keeps titles, names, lyrics
 or other free text. The Markdown report does contain file paths (as examples), so it is for local use; the JSON
 summary (--json) has no paths. Do not publish projects or paths from other people's collections.
 
@@ -40,7 +43,9 @@ import multiprocessing as mp
 import os
 import re
 import sqlite3
+import shutil
 import sys
+import tempfile
 import time
 import zipfile
 import zlib
@@ -55,7 +60,7 @@ import dorico_dtn  # noqa: E402
 import run as spec_checks  # noqa: E402  (experiments/run.py)
 
 MEMBERS = ("score.dtn", "scorelibrary.dtn")
-ANALYSIS_VERSION = 2    # raise when analyze() changes: projects analysed by an older version are analysed again
+ANALYSIS_VERSION = 3    # raise when analyze() changes: projects analysed by an older version are analysed again
 ENUM = re.compile(r"k[A-Z][A-Za-z0-9_]*")
 TYPED = re.compile(r"([a-z][A-Za-z]*(?::[a-z][A-Za-z]*)*): ")
 TYPED_KNOWN = {"string", "int", "double", "bool", "null", "list"}
@@ -156,6 +161,93 @@ def xml_features(gen, data, feats):
     return root
 
 
+INT = re.compile(r"-?\d+")
+RATIONAL = re.compile(r"-?\d+/\d+")
+DECIMAL = re.compile(r"-?\d*\.\d+(e-?\d+)?")
+INT_LIST = re.compile(r"-?\d+(,-?\d+)+")
+ID_ALIAS = {"defaultLogicalStaveID": "staveID", "logicalStaveIDOverride": "staveID", "voiceStreamID": "streamID",
+            "staveStreamID": "streamID", "eventStreamID": "streamID", "blockInstanceIDs": "blockInstanceID",
+            "barDivisionElementID": "elementID", "tonalityDivisionElementID": "elementID",
+            # hypotheses the survey tests: these refer to voice streams
+            "startVoiceID": "streamID", "endVoiceID": "streamID"}
+
+
+ID_DEFINED_BY = {"playerID": "scorePlayer", "instrumentID": "instrument",      # item that defines the id
+                 "staveID": "staveStreamInfo"}
+
+
+def shape(v):
+    """Kind of an attribute value, never the value itself: int, rational, decimal, bool, enum, int-list,
+    typed:<prefix> (TREE-2), empty or text."""
+    if v == "":
+        return "empty"
+    if INT.fullmatch(v):
+        return "int"
+    if RATIONAL.fullmatch(v):
+        return "rational"
+    if DECIMAL.fullmatch(v):
+        return "decimal"
+    if v in ("true", "false"):
+        return "bool"
+    if ENUM.fullmatch(v):
+        return "enum"
+    if INT_LIST.fullmatch(v):
+        return "int-list"
+    tp = typed_prefix(v)
+    return "typed:" + tp if tp else "text"
+
+
+def id_family(key):
+    """Identifier family of an attribute key (`instrumentID` -> instrumentID), or None."""
+    key = ID_ALIAS.get(key, key)
+    return key if key.endswith("ID") and len(key) > 2 else None
+
+
+def is_definition(path, fam):
+    """True where an id is defined rather than referred to: the key belongs to a list item named after it
+    (`instruments/instrument/instrumentID`, `eventStreams/array/eventStream/streamID`), or it is an event's
+    own `eventID`."""
+    segs = path.split("/")
+    if len(segs) < 3 or segs[-1] != fam:
+        return False
+    if fam == "eventID":
+        return segs[-3] == "events"
+    if fam == "elementID":
+        return segs[-2].endswith("ElementDefinition")
+    if fam in ID_DEFINED_BY:
+        return segs[-2] == ID_DEFINED_BY[fam]
+    return segs[-2].lower().endswith(fam[:-2].lower())
+
+
+def id_features(K, V, recs, paths_of, feats, info):
+    """Which attributes refer to which identifiers, and whether every reference resolves (SPEC.md, TREE-8)."""
+    defs, refs = collections.defaultdict(set), collections.defaultdict(list)
+    for i, p in paths_of:
+        r = recs[i]
+        fam = id_family(K[r[1]])
+        if not fam:
+            continue
+        v = V[r[2]]
+        if not (INT.fullmatch(v) or INT_LIST.fullmatch(v)):
+            continue                                   # entity ids ("instrument.wind.flute") are names
+        vals = [x for x in v.split(",") if x != "-1"]
+        if is_definition(p, fam):
+            defs[fam].update(vals)
+        else:
+            refs[(p, fam)].extend(vals)
+    broken = {}
+    for (p, fam), vals in refs.items():
+        if fam not in defs:
+            feats.add(("idref", "%s -> %s: no definition" % (p, fam)))
+            continue
+        bad = sum(1 for x in vals if x not in defs[fam])
+        feats.add(("idref", "%s -> %s: %s" % (p, fam, "broken" if bad else "ok")))
+        if bad:
+            broken["%s -> %s" % (p, fam)] = bad
+    if broken:
+        info["broken_refs"] = broken
+
+
 def tree_features(member, parsed, feats, info):
     header, K, V, recs, T = parsed
     lib = member != "score.dtn"
@@ -163,6 +255,7 @@ def tree_features(member, parsed, feats, info):
     if T is not None:
         feats.add(("kind", "%s: T %% 4 = %d" % (member, T % 4)))
     counts = collections.Counter()
+    attr_paths = []
     stack = [(0, "")]
     while stack:
         i, pp = stack.pop()
@@ -170,8 +263,13 @@ def tree_features(member, parsed, feats, info):
         k = K[r[1]]
         p = pp + "/" + k if pp else k
         feats.add((pk, p))
+        if not lib:
+            feats.add(("shape", p + " : " + (shape(V[r[2]]) if r[0] == "a" else
+                                               {"n": "node", "l": "list", "e": "empty-record"}[r[0]])))
         if r[0] == "a":
             v = V[r[2]]
+            if not lib:
+                attr_paths.append((i, p))
             if ENUM.fullmatch(v):
                 feats.add((ek, k + "=" + v))
             else:
@@ -191,12 +289,15 @@ def tree_features(member, parsed, feats, info):
                     if "propertyType" in a:
                         feats.add(("prop", a["propertyType"]))
                         v = a.get("value", "")
+                        feats.add(("proptype", a["propertyType"] + " : " + shape(v)))
                         if len(v) <= 60 and TYPED_SHORT.fullmatch(v):
                             feats.add(("propval", a["propertyType"] + " = " + v))
                 if p in ("kScore/flows/array/flow", "kScore/scorePlayers/array/scorePlayer",
                          "kScore/layouts/array/layout"):
                     counts[p.rsplit("/", 1)[1]] += 1
             stack.extend((c, p) for c in reversed(kids))
+    if not lib:
+        id_features(K, V, recs, attr_paths, feats, info)
     info[member] = {"records": len(recs), "keys": len(K), "values": len(V),
                     "T": "%02x" % T if T is not None else "xml"}
     if not lib:
@@ -208,8 +309,22 @@ def tree_features(member, parsed, feats, info):
 
 
 def analyze(task):
-    """Runs in a worker. Returns a dict; never raises."""
+    """Runs in a worker. Returns a dict; never raises. `x.zip::inner.dorico` is a project inside a ZIP."""
     path, run_checks = task
+    if "::" in path:
+        outer, inner = path.split("::", 1)
+        tmpdir = tempfile.mkdtemp(prefix="survey-")
+        try:
+            tmp = os.path.join(tmpdir, "p.dorico")
+            with zipfile.ZipFile(outer) as zf, zf.open(inner) as a, open(tmp, "wb") as b:
+                shutil.copyfileobj(a, b)
+            out = analyze((tmp, run_checks))
+        except (zipfile.BadZipFile, OSError, EOFError, KeyError) as e:
+            out = {"unreadable": "%s: %s" % (type(e).__name__, e)}
+        finally:
+            shutil.rmtree(tmpdir, ignore_errors=True)
+        out["path"] = path
+        return out
     _PARSE_CACHE.clear()
     out = {"path": path, "feats": [], "info": {}, "checks": {}, "error": None}
     feats, info = set(), out["info"]
@@ -313,15 +428,37 @@ def unpack(blob):
 
 # ------------------------------------------------------------------------------------------- scan
 
+def zip_members(path):
+    """Projects inside a ZIP download (`x.dorico.zip`, a ZIP of several projects): `path::member` each,
+    or the path itself when the ZIP is a project, or when it cannot be read yet (still copying)."""
+    try:
+        with zipfile.ZipFile(path) as z:
+            names = z.namelist()
+    except (zipfile.BadZipFile, OSError, EOFError):
+        return [path]
+    if "score.dtn" in names or "score.xml" in names:
+        return [path]
+    return [path + "::" + n for n in names if n.lower().endswith(".dorico") and not n.startswith("__MACOSX/")
+            and not os.path.basename(n).startswith("._")]
+
+
+def real_path(p):
+    return p.split("::", 1)[0]
+
+
 def discover(root):
     if os.path.isfile(root):
-        yield root
+        yield from zip_members(root) if root.lower().endswith(".zip") else [root]
         return
     for d, dirs, files in os.walk(root):
         dirs[:] = [x for x in dirs if not x.startswith(".")]
         for f in files:
-            if f.lower().endswith(".dorico") and not f.startswith("._") and not RECYCLE_INFO.match(f):
+            if f.startswith("._") or RECYCLE_INFO.match(f):
+                continue
+            if f.lower().endswith(".dorico"):
                 yield os.path.join(d, f)
+            elif f.lower().endswith(".zip"):
+                yield from zip_members(os.path.join(d, f))
 
 
 def scan(db, roots, role, settle, jobs, run_checks, run_id, limit=None):
@@ -340,7 +477,7 @@ def scan(db, roots, role, settle, jobs, run_checks, run_id, limit=None):
         for p in discover(root):
             seen.add(p)
             try:
-                st = os.stat(p)
+                st = os.stat(real_path(p))
             except OSError:
                 continue
             ident = (st.st_size, st.st_mtime, st.st_ctime)
@@ -372,7 +509,7 @@ def scan(db, roots, role, settle, jobs, run_checks, run_id, limit=None):
             root, ident = meta[p]
             done += 1
             try:
-                st = os.stat(p)
+                st = os.stat(real_path(p))
                 changed = (st.st_size, st.st_mtime, st.st_ctime) != ident
             except OSError:
                 changed = True
@@ -459,6 +596,25 @@ def collapse(paths):
             top = p
             out[p] = 0
     return out
+
+
+def format_changes(fid, fv_feats, fv_count, fv_names, min_per_version, kinds=("path", "lib.path")):
+    """Paths absent up to some fileVersion and in >= 90% of the projects of every later one (added), or the
+    reverse (removed). Returns (fileVersions used, {fv: Dorico versions}, {fv: {"added"|"removed": [path]}})."""
+    fvs = sorted((f for f in fv_count if fv_count[f] >= min_per_version and f != "None"), key=vkey)
+    named = {f: ", ".join(sorted(fv_names[f], key=vkey)) for f in fvs}
+    changes = collections.defaultdict(lambda: collections.defaultdict(list))
+    if len(fvs) >= 2:
+        for i, (k, n) in fid.items():
+            if k not in kinds:
+                continue
+            fr = [fv_feats[f][i] / fv_count[f] for f in fvs]
+            for j in range(1, len(fvs)):
+                if all(x == 0 for x in fr[:j]) and all(x >= 0.9 for x in fr[j:]):
+                    changes[fvs[j]]["added"].append(n)
+                elif all(x >= 0.9 for x in fr[:j]) and all(x == 0 for x in fr[j:]):
+                    changes[fvs[j]]["removed"].append(n)
+    return fvs, named, changes
 
 
 def report(db, out_md, out_json, top, run_id, min_per_version=3):
@@ -619,19 +775,7 @@ def report(db, out_md, out_json, top, run_id, min_per_version=3):
       "later fileVersion (added), or the reverse (removed). Survey and baseline projects; fileVersions with %d or more "
       "projects. Paths that depend on the music (slurs, lyrics, …) do not follow this pattern and are left out.\n"
       % min_per_version)
-    fvs = sorted((f for f in fv_count if fv_count[f] >= min_per_version), key=vkey)
-    named = {f: ", ".join(sorted(fv_names[f], key=vkey)) for f in fvs}
-    changes = collections.defaultdict(lambda: collections.defaultdict(list))   # (fv, kind) -> path list
-    if len(fvs) >= 2:
-        for i, (k, n) in fid.items():
-            if k not in ("path", "lib.path"):
-                continue
-            fr = [fv_feats[f][i] / fv_count[f] for f in fvs]
-            for j in range(1, len(fvs)):
-                if all(x == 0 for x in fr[:j]) and all(x >= 0.9 for x in fr[j:]):
-                    changes[fvs[j]]["added"].append(n)
-                elif all(x >= 0.9 for x in fr[:j]) and all(x == 0 for x in fr[j:]):
-                    changes[fvs[j]]["removed"].append(n)
+    fvs, named, changes = format_changes(fid, fv_feats, fv_count, fv_names, min_per_version)
     if not changes:
         w("None found (or fewer than two fileVersions with enough projects).")
     for f in fvs:
@@ -707,40 +851,188 @@ CATALOGUE = [
 ]
 
 
-def catalogue(db, out):
-    """Path-free tables of the names a collection uses, with the fileVersion range of each (SPEC.md, CAT-1)."""
+def catalogue(db, outdir, min_per_version=3):
+    """Path-free Markdown files describing what a collection uses (SPEC.md, CAT-1..CAT-3):
+    catalogue.md (names), catalogue-events.md (event fields), catalogue-properties.md (property overrides and
+    their values), catalogue-enums.md, catalogue-options.md (most common option values per fileVersion),
+    catalogue-ids.md (identifier references), catalogue-history.md (format changes per fileVersion),
+    catalogue-container.md (ZIP members and XML files)."""
+    os.makedirs(outdir, exist_ok=True)
     fid = {i: (k, n) for (k, n), i in db.fid.items()}
-    rows = db.c.execute("""SELECT c.info, c.feats FROM contents c JOIN files f ON f.ckey = c.ckey
+    rows = db.c.execute("""SELECT c.version, c.info, c.feats FROM contents c JOIN files f ON f.ckey = c.ckey
                            WHERE f.status = 'done' GROUP BY c.ckey""").fetchall()
     cnt, fvs = collections.Counter(), collections.defaultdict(set)
-    for info, blob in rows:
-        fv = json.loads(info).get("fileVersion")
-        for i in unpack(blob):
-            cnt[i] += 1
-            if fv:
-                fvs[i].add(fv)
+    fv_feats, fv_count, fv_names = collections.defaultdict(collections.Counter), collections.Counter(), \
+        collections.defaultdict(set)
+    for ver, info, blob in rows:
+        fv = "%s" % json.loads(info).get("fileVersion")
+        ids = unpack(blob)
+        cnt.update(ids)
+        fv_feats[fv].update(ids)
+        fv_count[fv] += 1
+        if ver:
+            fv_names[fv].add(ver)
+        for i in ids:
+            fvs[i].add(fv)
     toks = spec_tokens()
-    L = ["# Catalogue of names in Dorico project files", "",
-         "Generated by `experiments/survey.py catalogue` on %d projects (%s). Each table lists a kind of "
-         "name, the number of projects that use it, and the lowest and highest `fileVersion` (TREE-7) of those "
-         "projects. A name used by few projects need not be new: it may simply be rare. "
-         "*In SPEC* says whether SPEC.md mentions the name. See SPEC.md, CAT-1." % (
-             len(rows), time.strftime("%Y-%m-%d"))]
+    by_kind = collections.defaultdict(list)
+    for i, (k, n) in fid.items():
+        if i in cnt:
+            by_kind[k].append(i)
+
+    def rng(i):
+        v = sorted((f for f in fvs[i] if f != "None"), key=vkey)
+        return "" if not v else v[0] if v[0] == v[-1] else "%s–%s" % (v[0], v[-1])
+
+    head = ("Generated by `experiments/survey.py catalogue` from %d projects (%s). *projects*: how many use it; "
+            "*fileVersion*: lowest and highest `fileVersion` (TREE-7) among them. A short range or a low count "
+            "can mean that a feature is rare, not that it is new. Names only: no project content. "
+            "See SPEC.md, section CAT." % (len(rows), time.strftime("%Y-%m-%d")))
+
+    def write(name, title, lines):
+        with open(os.path.join(outdir, name), "w", encoding="utf-8") as fh:
+            fh.write("\n".join(["# " + title, "", head, ""] + lines) + "\n")
+        print("catalogue: %s" % os.path.join(outdir, name), file=sys.stderr)
+
+    # names --------------------------------------------------------------------------------------------
+    L = []
     for title, kind, rx in CATALOGUE:
         items = []
-        for i, (k, n) in fid.items():
-            m = rx.search(n) if k == kind and i in cnt else None
+        for i in by_kind[kind]:
+            m = rx.search(fid[i][1])
             if m:
-                v = sorted(fvs[i], key=vkey)
-                items.append((m.group(1), cnt[i], v[0] if v else "", v[-1] if v else ""))
-        L += ["", "## %s (%d)" % (title, len(items)), "",
-              "| name | projects | fileVersion | in SPEC |", "|---|---|---|---|"]
-        for name, n, lo, hi in sorted(items, key=lambda x: (-x[1], x[0])):
-            L.append("| `%s` | %d | %s | %s |" % (name, n, lo if lo == hi else "%s–%s" % (lo, hi),
-                                                  "yes" if name in toks else ""))
-    with open(out, "w", encoding="utf-8") as fh:
-        fh.write("\n".join(L) + "\n")
-    print("catalogue: %s" % out, file=sys.stderr)
+                items.append((m.group(1), cnt[i], rng(i)))
+        L += ["## %s (%d)" % (title, len(items)), "", "| name | projects | fileVersion | in SPEC |", "|---|---|---|---|"]
+        L += ["| `%s` | %d | %s | %s |" % (n, c, r, "yes" if n in toks else "")
+              for n, c, r in sorted(items, key=lambda x: (-x[1], x[0]))] + [""]
+    L += ["More: [event fields](catalogue-events.md), [property overrides](catalogue-properties.md), "
+          "[enum values](catalogue-enums.md), [option values](catalogue-options.md), "
+          "[identifier references](catalogue-ids.md), [format history](catalogue-history.md), "
+          "[container](catalogue-container.md)."]
+    write("catalogue.md", "Catalogue of names in Dorico project files", L)
+
+    # event fields --------------------------------------------------------------------------------------
+    ev = re.compile(r"/events/(\w+EventDefinition)/(.+) : (\S+)$")
+    fields = collections.defaultdict(list)
+    for i in by_kind["shape"]:
+        m = ev.search(fid[i][1])
+        if m and "propertyTable" not in m.group(2):
+            fields[m.group(1)].append((m.group(2), m.group(3), cnt[i], rng(i)))
+    evcount = {fid[i][1]: cnt[i] for i in by_kind["event"]}
+    L = ["Fields below each event type, without `propertyTable` (see catalogue-properties.md). *kind*: `node`, "
+         "`list`, `empty-record` (ENC-4) or the kind of an attribute value (`int`, `rational`, `decimal`, `bool`, "
+         "`enum`, `int-list`, `typed:<prefix>` (TREE-2), `empty`, `text`). A field with several kinds has a row "
+         "for each.", ""]
+    for t in sorted(fields, key=lambda t: -evcount.get(t, 0)):
+        L += ["## `%s` (%d projects)" % (t, evcount.get(t, 0)), "", "| field | kind | projects | fileVersion |",
+              "|---|---|---|---|"]
+        L += ["| `%s` | %s | %d | %s |" % x for x in sorted(fields[t])] + [""]
+    write("catalogue-events.md", "Event fields", L)
+
+    # property overrides --------------------------------------------------------------------------------
+    kinds = collections.defaultdict(list)
+    for i in by_kind["proptype"]:
+        n, k = fid[i][1].rsplit(" : ", 1)
+        kinds[n].append("%s (%d)" % (k, cnt[i]))
+    enumvals = collections.defaultdict(list)
+    for i in by_kind["propval"]:
+        n, v = fid[i][1].split(" = ", 1)
+        m = re.fullmatch(r'string: "(k\w+)"', v)
+        if m:
+            enumvals[n].append("`%s` (%d)" % (m.group(1), cnt[i]))
+    L = ["Entries of `propertyTable/entries` (TREE-3): `propertyType`, the kinds of its `value` (number of "
+         "projects), and enum values stored as `string: \"k…\"`.", "",
+         "| propertyType | projects | fileVersion | value kinds | enum values | in SPEC |", "|---|---|---|---|---|---|"]
+    for i in sorted(by_kind["prop"], key=lambda i: (-cnt[i], fid[i][1])):
+        n = fid[i][1]
+        L.append("| `%s` | %d | %s | %s | %s | %s |" % (n, cnt[i], rng(i), ", ".join(sorted(kinds[n])),
+                                                       ", ".join(sorted(enumvals[n])[:12]), "yes" if n in toks else ""))
+    write("catalogue-properties.md", "Property overrides", L)
+
+    # enums -----------------------------------------------------------------------------------------------
+    dom = collections.defaultdict(list)
+    for i in by_kind["enum"]:
+        k, v = fid[i][1].split("=", 1)
+        dom[k].append((v, cnt[i]))
+    L = ["Attributes of `score.dtn` whose value is an enum name (`k…`), with every value seen and the number of "
+         "projects using it.", "", "| attribute | values |", "|---|---|"]
+    for k in sorted(dom):
+        L.append("| `%s` | %s |" % (k, ", ".join("`%s` (%d)" % x for x in sorted(dom[k], key=lambda x: -x[1]))))
+    write("catalogue-enums.md", "Enum values", L)
+
+    # options ---------------------------------------------------------------------------------------------
+    opt = collections.defaultdict(lambda: collections.defaultdict(collections.Counter))   # path -> fv -> value
+    total = collections.defaultdict(collections.Counter)
+    for i in by_kind["optval"]:
+        pth, v = fid[i][1].rsplit("=", 1)
+        total[pth][v] += cnt[i]
+        for f, c in fv_feats.items():
+            if c[i]:
+                opt[pth][f][v] += c[i]
+    big = sorted((f for f in fv_count if fv_count[f] >= min_per_version and f != "None"), key=vkey)
+    changed = []
+    for pth, per in opt.items():
+        tops = [(f, per[f].most_common(1)[0][0]) for f in big if per[f]]
+        if len({v for _, v in tops}) > 1:
+            seq, last = [], None
+            for f, v in tops:
+                if v != last:
+                    seq.append("%s: `%s`" % (f, v))
+                    last = v
+            changed.append((pth, " → ".join(seq)))
+    L = ["Option values that are numbers, booleans or enum names. *Most common* is the value most projects have, "
+         "usually the default of the Dorico version that wrote them; it is not proof of the default.", "",
+         "## Most common value changed between fileVersions (%d options)" % len(changed), "",
+         "Only fileVersions with %d or more projects." % min_per_version, "", "| option | most common value |",
+         "|---|---|"]
+    L += ["| `%s` | %s |" % x for x in sorted(changed)]
+    L += ["", "## All options (%d)" % len(total), "", "| option | most common value (share of projects) | values seen |",
+          "|---|---|---|"]
+    for pth in sorted(total):
+        c = total[pth]
+        v, n = c.most_common(1)[0]
+        L.append("| `%s` | `%s` (%d%%) | %d |" % (pth, v, 100 * n // max(sum(c.values()), 1), len(c)))
+    write("catalogue-options.md", "Option values", L)
+
+    # identifiers ------------------------------------------------------------------------------------------
+    refs = collections.defaultdict(dict)
+    for i in by_kind["idref"]:
+        left, res = fid[i][1].rsplit(": ", 1)
+        refs[left][res] = cnt[i]
+    L = ["Attributes holding integer identifiers (key ending in `ID`, and the aliases in `survey.py`) and the "
+         "item that defines them. *resolves*: projects in which every value of the attribute is defined (−1 "
+         "ignored); *broken*: projects with at least one undefined value; *no definition*: the identifier is "
+         "not defined anywhere in `score.dtn`.", "", "| attribute | refers to | resolves | broken | no definition |",
+         "|---|---|---|---|---|"]
+    for left in sorted(refs):
+        pth, fam = left.split(" -> ")
+        r = refs[left]
+        L.append("| `%s` | `%s` | %s | %s | %s |" % (pth, fam, r.get("ok", ""), r.get("broken", ""),
+                                                   r.get("no definition", "")))
+    write("catalogue-ids.md", "Identifier references", L)
+
+    # history ------------------------------------------------------------------------------------------------
+    fvl, named, changes = format_changes(fid, fv_feats, fv_count, fv_names, min_per_version)
+    L = ["Paths absent from every project up to a `fileVersion` and present in at least 90%% of the projects of "
+         "every later one (added), or the reverse (removed); fileVersions with %d or more projects: %s. Paths "
+         "that depend on the music do not follow this pattern and are not listed." % (
+             min_per_version, ", ".join("%s (%d)" % (f, fv_count[f]) for f in fvl)), ""]
+    for f in fvl:
+        for what in ("added", "removed"):
+            paths = changes[f][what]
+            if paths:
+                coll = collapse(paths)
+                L += ["## %s in %s (%s), %d paths" % (what.capitalize(), f, named[f] or "Dorico version not recorded",
+                                                      len(paths)), ""]
+                L += ["- `%s`%s" % (p, " (+%d below)" % coll[p] if coll[p] else "") for p in sorted(coll)] + [""]
+    write("catalogue-history.md", "Format history by fileVersion", L)
+
+    # container -------------------------------------------------------------------------------------------------
+    L = ["## ZIP members", "", "| member | projects | fileVersion |", "|---|---|---|"]
+    L += ["| `%s` | %d | %s |" % (fid[i][1], cnt[i], rng(i)) for i in sorted(by_kind["member"], key=lambda i: -cnt[i])]
+    L += ["", "## XML elements in members", "", "| member: element path | projects | fileVersion |", "|---|---|---|"]
+    L += ["| `%s` | %d | %s |" % (fid[i][1], cnt[i], rng(i)) for i in sorted(by_kind["xml"], key=lambda i: fid[i][1])]
+    write("catalogue-container.md", "Container: ZIP members and XML files", L)
 
 
 # ------------------------------------------------------------------------------------------- main
@@ -761,7 +1053,7 @@ def main():
     ap.add_argument("--limit", type=int, help="analyse at most N files in this run (for a trial)")
     ap.add_argument("--min-per-version", type=int, default=3,
                     help="projects a version needs to count in section 6 (default 3)")
-    ap.add_argument("--catalogue-out", default="dorico-catalogue.md", help="output of `catalogue`")
+    ap.add_argument("--catalogue-out", default="dorico-catalogue", help="folder for `catalogue` (default: %(default)s)")
     ap.add_argument("--top", type=int, default=40, help="items per report section (default 40)")
     a = ap.parse_args()
     if a.command == "scan" and not a.dirs:
@@ -779,7 +1071,7 @@ def main():
         st = scan(db, a.dirs, "survey", a.settle, a.jobs, not a.no_checks, run_id, a.limit)
         print("survey: %s" % dict(st), file=sys.stderr)
     if a.command == "catalogue":
-        catalogue(db, a.catalogue_out)
+        catalogue(db, a.catalogue_out, a.min_per_version)
     else:
         report(db, a.out, a.json, a.top, run_id, a.min_per_version)
     db.c.execute("UPDATE runs SET finished = ? WHERE id = ?", (time.time(), run_id))

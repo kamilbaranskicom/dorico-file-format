@@ -439,6 +439,31 @@ def _(c):
     return "%d velocity override(s): %s" % (len(found), found[:10])
 
 
+@check("NOTE-6")
+def _(c):
+    d = c.doc()
+    notes = moved = 0
+    for f in flows(d):
+        own, staves = {}, set()
+        for s in d.find("staveStreamInfo", f):
+            staves.add(d.get(s, "staveID"))
+        for v in d.find("voiceStreamInfo", f):
+            own[d.get(v, "voiceStreamID")] = d.get(v, "defaultLogicalStaveID")
+        for sid, inst in blocks_of(d, f).items():
+            for _, b in inst:
+                for e in events(d, b):
+                    if d.name(e) != "NoteEventDefinition":
+                        continue
+                    ov = d.get(e, "logicalStaveIDOverride")
+                    expect(ov is not None, "note %s without logicalStaveIDOverride" % d.get(e, "eventID"))
+                    expect(ov == "-1" or ov in staves, "note %s: override %s is not a staveID" % (d.get(e, "eventID"), ov))
+                    notes += 1
+                    moved += ov not in ("-1", own.get(sid))
+    if not notes:
+        raise Skip("no notes")
+    return "%d notes, %d on another staff" % (notes, moved)
+
+
 @check("LYR-1", fixtures=["F04"])
 def _(c):
     d = c.doc()
