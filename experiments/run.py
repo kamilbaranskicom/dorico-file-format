@@ -22,10 +22,11 @@ import struct
 import sys
 import zipfile
 from fractions import Fraction
+from xml.etree import ElementTree
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(HERE, "..", "reference"))
-from dorico_dtn import Doc, parse, serialize, read_string_table  # noqa: E402
+from dorico_dtn import Doc, parse, parse_xml, serialize, read_string_table, XML_MEMBERS  # noqa: E402
 
 CHECKS = {}
 WRITES = {}
@@ -60,6 +61,8 @@ class Ctx:
 
     def raw(self, member):
         if member not in self._raw:
+            if member not in self.zip.namelist() and XML_MEMBERS.get(member) in self.zip.namelist():
+                raise Skip("%s is stored as %s (XML variant, CONT-7)" % (member, XML_MEMBERS[member]))
             self._raw[member] = self.zip.read(member)
         return self._raw[member]
 
@@ -69,6 +72,8 @@ class Ctx:
         return self._docs[member]
 
     def scoreinfo(self, tag):
+        if "supplementary_data/scoreinfo/scoreinfo.xml" not in self.zip.namelist():
+            return None                                           # missing in some files (CONT-1)
         s = self.raw("supplementary_data/scoreinfo/scoreinfo.xml").decode("utf-8")
         m = re.search(r"<%s>(.*?)</%s>" % (tag, tag), s)
         return m.group(1) if m else None
@@ -105,24 +110,55 @@ def expect(cond, msg):
 @check("CONT-1")
 def _(c):
     names = set(c.zip.namelist())
-    need = {"META-INF/container.xml", "score.dtn", "scorelibrary.dtn", "supplementary_data/scoreinfo/scoreinfo.xml"}
+    trees = {"score.xml", "scorelibrary.xml"} if "score.dtn" not in names and "score.xml" in names \
+        else {"score.dtn", "scorelibrary.dtn"}                                            # CONT-7
+    need = {"META-INF/container.xml"} | trees      # scoreinfo.xml is missing in some files (S1)
     expect(need <= names, "missing members: %s" % sorted(need - names))
     expect(c.zip.testzip() is None, "ZIP CRC error")
-    return "%d members" % len(names)
+    return "%d members%s" % (len(names), "" if "supplementary_data/scoreinfo/scoreinfo.xml" in names
+                             else ", no scoreinfo.xml")
 
 
 @check("CONT-2")
 def _(c):
     s = c.raw("META-INF/container.xml").decode("utf-8")
-    expect('full-path="score.dtn"' in s, "rootfile is not score.dtn")
+    root = "score.xml" if "score.dtn" not in c.zip.namelist() else "score.dtn"           # CONT-7
+    expect(('full-path="%s"' % root) in s, "rootfile is not %s" % root)
     expect("application/vnd.steinberg.dorico-project" in s, "unexpected media type")
 
 
 @check("CONT-3")
 def _(c):
+    if "supplementary_data/scoreinfo/scoreinfo.xml" not in c.zip.namelist():
+        raise Skip("no scoreinfo.xml (CONT-1)")
+    if c.raw("supplementary_data/scoreinfo/scoreinfo.xml").lstrip().split(b"?>")[-1].lstrip().startswith(b"<kScore"):
+        raise Skip("scoreinfo.xml without version (written before Dorico 6.0)")
     cv, lv = c.scoreinfo("createdVersion"), c.scoreinfo("lastSavedVersion")
     expect(lv and re.fullmatch(r"\d+\.\d+\.\d+", lv), "no lastSavedVersion")
     return "created %s, last saved %s" % (cv, lv)
+
+
+@check("CONT-7")
+def _(c):
+    names = c.zip.namelist()
+    if "score.xml" not in names:
+        raise Skip("not the XML variant")
+    out = []
+    for m, root in (("score.xml", "kScore"), ("scorelibrary.xml", "kScoreLibrary")):
+        raw = c.zip.read(m)
+        for e in ElementTree.fromstring(raw).iter():
+            expect(set(e.attrib) <= {"array"} and e.get("array", "true") == "true",
+                   "%s: unexpected attributes %s on %s" % (m, e.attrib, e.tag))
+            expect(not len(e) or not (e.text or "").strip(), "%s: text in non-leaf %s" % (m, e.tag))
+        _, K, V, recs, _ = parse_xml(raw)
+        expect(K[recs[0][1]] == root, "%s: root is %s" % (m, K[recs[0][1]]))
+        first = recs[recs[0][3][0]]
+        expect(K[first[1]] == "fileVersion" and first[0] == "a", "%s: first child is not fileVersion" % m)
+        kinds = {}
+        for r in recs:
+            kinds[r[0]] = kinds.get(r[0], 0) + 1
+        out.append("%s %d records %s" % (m, len(recs), kinds))
+    return "; ".join(out)
 
 
 # ------------------------------------------------------------------------------------------- encoding
@@ -598,6 +634,8 @@ def _(c):
     d = c.doc()
     lays = d.children(d.child(d.child(d.root, "layouts"), "array"))
     expect(lays, "no layouts")
+    if all(d.get(l, "layoutNumber") is None for l in lays):
+        raise Skip("no layoutNumber in this file (fileVersion %s)" % d.get(d.root, "fileVersion"))
     nums = []
     for l in lays:
         num = d.get(l, "layoutNumber")

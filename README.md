@@ -28,8 +28,9 @@ titles, names, lyrics or projects, only fixtures made from recipes and anonymize
 | [`fixtures/`](fixtures/) | Minimal test projects and the recipe for each ([`fixtures/README.md`](fixtures/README.md)). |
 | [`experiments/run.py`](experiments/run.py) | Runs the check of each property on project files; writes edited copies for write experiments. |
 | [`experiments/survey.py`](experiments/survey.py) | Surveys a large folder of projects (incrementally) and reports what SPEC.md does not cover yet: checks per Dorico version, new structures and values, version differences. |
-| [`reference/dorico_dtn.py`](reference/dorico_dtn.py) | Reference reader and writer. Pure Python 3, no dependencies. |
+| [`reference/dorico_dtn.py`](reference/dorico_dtn.py) | Reference reader and writer (reads the XML variant too). Pure Python 3, no dependencies. |
 | [`reference/dtndiff.py`](reference/dtndiff.py) | Tree diff of two projects, for finding new properties. |
+| [`docs/catalogue.md`](docs/catalogue.md) | Names used in project files (event types, property overrides, …) with the `fileVersion` range of each. |
 | [`CONTRIBUTING.md`](CONTRIBUTING.md) | How to add a property or report a result on a new version. |
 
 ## Quick start

@@ -20,6 +20,10 @@ Usage as a library:
 import struct
 import sys
 import zipfile
+from xml.etree import ElementTree
+
+# XML variant (SPEC.md, CONT-7): the same trees stored as XML members
+XML_MEMBERS = {"score.dtn": "score.xml", "scorelibrary.dtn": "scorelibrary.xml"}
 
 # ---------------------------------------------------------------- low level
 
@@ -100,6 +104,42 @@ def parse(buf):
     return header, keys, values, recs, N
 
 
+def parse_xml(buf):
+    """
+    XML variant (CONT-7) -> the same (header, keys, values, records, node_type_byte) as parse(), with
+    header and node_type_byte None. One element per record, in document order (= pre-order ids, ENC-8):
+    element with children -> 'l' if array="true" else 'n'; empty element with array="true" -> 'e';
+    any other empty element -> 'a' with its text ("" if none) as value.
+    """
+    root = ElementTree.fromstring(buf)
+    keys, kidx, values, vidx = [], {}, [""], {"": 0}
+
+    def k(s):
+        if s not in kidx:
+            kidx[s] = len(keys)
+            keys.append(s)
+        return kidx[s]
+
+    def v(s):
+        if s not in vidx:
+            vidx[s] = len(values)
+            values.append(s)
+        return vidx[s]
+
+    elems = list(root.iter())
+    ids = {id(e): i for i, e in enumerate(elems)}
+    recs = []
+    for e in elems:
+        arr = e.get("array") == "true"
+        if len(e):
+            recs.append(["l" if arr else "n", k(e.tag), 0, [ids[id(c)] for c in e]])
+        elif arr:
+            recs.append(["e", k(e.tag), 0])
+        else:
+            recs.append(["a", k(e.tag), v(e.text or "")])
+    return None, keys, values, recs, None
+
+
 def serialize(header, keys, values, recs, N):
     A, E, L = (N - 2) & 0xFF, (N - 1) & 0xFF, (N + 1) & 0xFF
     out = bytearray(header)
@@ -137,8 +177,16 @@ class Doc:
 
     def __init__(self, path, member="score.dtn"):
         self.path, self.member = path, member
-        self.raw = zipfile.ZipFile(path).read(member)
-        self.header, self.K, self.V, recs, self.N = parse(self.raw)
+        zf = zipfile.ZipFile(path)
+        names = set(zf.namelist())
+        if member not in names and XML_MEMBERS.get(member) in names:
+            self.encoding = "xml"                       # CONT-7: readable, not writable
+            self.raw = zf.read(XML_MEMBERS[member])
+            self.header, self.K, self.V, recs, self.N = parse_xml(self.raw)
+        else:
+            self.encoding = "dtn"
+            self.raw = zf.read(member)
+            self.header, self.K, self.V, recs, self.N = parse(self.raw)
         self.Ki = {k: i for i, k in enumerate(self.K)}
         self.Vi = {}
         for i, v in enumerate(self.V):
@@ -256,6 +304,8 @@ class Doc:
 
     # output
     def to_bytes(self):
+        if self.encoding != "dtn":
+            raise ValueError("writing the XML variant (CONT-7) is not supported")
         flat, stack = [], [self.root]
         while stack:
             x = stack.pop()
@@ -299,6 +349,10 @@ if __name__ == "__main__":
     if cmd == "check":
         for member in ("score.dtn", "scorelibrary.dtn"):
             d = Doc(path, member)
+            if d.encoding == "xml":
+                print("%-17s keys %6d  values %7d  records %8d  XML variant (CONT-7); round trip not applicable"
+                      % (member, len(d.K), len(d.V), sum(1 for _ in d.walk())))
+                continue
             same = d.to_bytes() == d.raw
             print("%-17s keys %6d  values %7d  records %8d  node byte 0x%02x  round trip %s"
                   % (member, len(d.K), len(d.V), sum(1 for _ in d.walk()), d.N, "identical" if same else "DIFFERENT"))

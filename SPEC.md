@@ -54,15 +54,16 @@ tests it lists the Dorico version that opened the written file.
 `Confirmed` · versions 6.1.10–6.2.40 · fixture: any · check `CONT-1` · repro: pending
 
 The file is a standard ZIP archive with deflate-compressed members. Members seen in every file:
-`META-INF/container.xml`, `score.dtn`, `scorelibrary.dtn`, `supplementary_data/scoreinfo/scoreinfo.xml`.
+`META-INF/container.xml` and the two trees, `score.dtn` and `scorelibrary.dtn` (or `score.xml` and
+`scorelibrary.xml`, CONT-7). Nearly always: `supplementary_data/scoreinfo/scoreinfo.xml`.
 Usually also present: `supplementary_data/vstaudioengine/enginedata`, `supplementary_data/workspace/workspace.xml`,
 `supplementary_data/preview/preview.pdf`, `supplementary_data/preview/preview.png`, and other XML files under
 `supplementary_data/`.
 
 *Observed (S1):* `scoreinfo.xml` is missing in some files: all files with `fileVersion` 1.476 (Dorico 1.x),
 all 8 files with `fileVersion` 1.1059–1.1096, and 10 files with `fileVersion` 1.1452 and
-1.1456 that also have no preview (origin unknown). Readers should not require it. One project stores the
-tree as XML instead of `.dtn` (CONT-7).
+1.1456 that also have no preview (origin unknown). Readers should not require it, and the check `CONT-1` does
+not. One project stores the tree as XML instead of `.dtn` (CONT-7).
 
 *Verify:* open with any ZIP tool (`unzip -l`). Confirmed because rewritten archives (W) open in Dorico.
 
@@ -88,7 +89,7 @@ other credits, player names, creation and save dates, and the elements `createdV
 *Observed (S1):* this form (root element `Score`) is written from Dorico 6.0.22 on. Files with `fileVersion`
 1.982 to 1.1301 (1 006 projects, Dorico before 6.0) have a different `scoreinfo.xml`: root `kScore` with only
 `kTitle` and `kComposer`, and no version. For those files `kScore/fileVersion` (TREE-7) is the only version
-marker.
+marker, and the check `CONT-3` reports SKIP.
 
 *Verify:* read the XML; save a project in a known Dorico version and compare `lastSavedVersion` with
 *Dorico › About*.
@@ -121,17 +122,25 @@ whether Dorico accepts, for example, a stored (uncompressed) `score.dtn`.
 *Verify:* rewrite a fixture with `score.dtn` stored, open it in Dorico.
 
 ### CONT-7 · XML variant: `score.xml` and `scorelibrary.xml`
-`Observed` (1 file) / `Hypothesis` (when Dorico writes it) · 6.1.5 · fixture: — · check none · repro: pending
+`Observed` (1 file) / `Hypothesis` (when Dorico writes it) · 6.1.5 · fixture: — · check `CONT-7` · repro: pending
 
 One project in S1 (created in 2.2.20, last saved by 6.1.5, `fileVersion` 1.1412) has `score.xml` and
 `scorelibrary.xml` instead of the two `.dtn` members, and `container.xml` names `score.xml`. Every other member
-is as in CONT-1. The XML holds the same tree as the binary encoding: one element per record, named by its key;
-an attribute record is an element with its value as text; a list record (ENC-4) carries `array="true"`;
-nodes, lists and empty records have no text. Roots are `kScore` and `kScoreLibrary`, each starting with
-`fileVersion`. *Hypothesis:* Dorico can read and write both encodings; what makes it write XML is unknown.
+is as in CONT-1. The XML holds the same tree as the binary encoding:
 
-*Verify:* find a project with `score.xml`, compare its element tree with the record tree of the same project
-saved again as `.dtn`.
+- one element per record, named by its key, in pre-order (ENC-8 ids are document order);
+- an attribute record (ENC-4) is an element without children whose text is the value (no text: `""`);
+- a list record is an element with `array="true"`; with no children it is the *empty* record of ENC-4;
+- a node record is an element with children and no attribute;
+- `array="true"` is the only XML attribute; elements with children have no text;
+- roots are `kScore` and `kScoreLibrary`, each with `fileVersion` as the first child.
+
+Read this way (`reference/dorico_dtn.py` reads both encodings; it does not write XML), the project passes every
+tree check in `experiments/run.py` (TREE-*, TIME-*, MAP-1, LAY-*, PLY-5, LIB-1, INFO-1). *Hypothesis:* Dorico
+can read and write both encodings; what makes it write XML is unknown.
+
+*Verify:* `python3 experiments/run.py --only CONT-7 FILE.dorico` on a project with `score.xml`; compare its
+element tree with the record tree of the same project saved again as `.dtn`.
 
 ---
 
@@ -255,6 +264,17 @@ New keys and values appended to the end of their tables are accepted. Existing i
 
 *Verify:* set a player name to a new unique string, which appends a value, then open the file in Dorico.
 
+
+### ENC-13 · Empty records are empty lists
+`Hypothesis` · 6.1.5 (XML), 6.2.40 · fixture: F02, F08 · check none · repro: pending
+
+In the XML variant (CONT-7) an empty element is either a list (`array="true"`) or an attribute with the value
+`""`; there is no empty node. Every key that has an *empty* record (ENC-4) in F02 or F08 and also occurs in the
+XML project occurs there as an empty `array="true"` element (37 of 41 keys in F02, 38 of 43 in F08; the rest do
+not occur in that project). *Hypothesis:* an *empty* record is always an empty list, so a writer that adds
+children to it turns it into a list (TREE-1), never into a node.
+
+*Verify:* save one project in both encodings and compare the kinds record by record.
 ---
 
 ## 3. Conventions in the tree (`TREE`)
@@ -358,7 +378,8 @@ with new values: `experiments/survey.py` lists the paths added in each `fileVers
 ```
 kScore
 ├── fileVersion                  TREE-7
-├── layoutSortOrder
+├── instrumentScoreOrderEntityID optional (393 of 2 052 projects in S1, fileVersion 1.1059 on)
+├── layoutSortOrder              from fileVersion 1.1059 (S1)
 ├── idGenerators                 TREE-4
 ├── info, scoreOptions
 ├── library                      embedded library entities (LIB-2)
@@ -369,8 +390,10 @@ kScore
 ├── textFlows
 ├── layouts/array/layout                    LAY-*
 ├── playModeData                            playback (endpoints, tracks, mixer channels)
-└── playModeDataExtra, printingModeData, cycleLocators
+└── playModeDataExtra (from 1.1059), printingModeData, cycleLocators (from 1.1392 = 6.0.22)
 ```
+
+Names and the `fileVersion` range in which each was seen: [`docs/catalogue.md`](docs/catalogue.md) (CAT-1).
 
 ---
 
@@ -398,7 +421,7 @@ position of the rehearsal mark placed there. Confirmed because events written at
 | `kPlayerStream` | one per player |
 | `kInstrumentStaveStream` | one per staff: cues*, dynamics, slash regions, harp pedals |
 | `kVoiceStream` | one per voice: notes*, rests, lyrics*, slurs, tuplets*, playing techniques*, glissandi, trills |
-| `kAutomationStream` | Play-mode automation lanes (observed empty in projects saved by 6.2.40) |
+| `kAutomationStream` | Play-mode automation lanes (observed empty in projects saved by 6.2.40; present from `fileVersion` 1.1243 on, absent in older files, S1) |
 
 \* Confirmed by writing that event type into that stream (W).
 
@@ -675,7 +698,8 @@ hi-hat + `pt.open2` = 46.
 ### LAY-1 · Layout records
 `Observed` · 6.1.10–6.2.40 · fixture: F02 · check `LAY-1` · repro: pending
 
-`layouts/array/layout`: `layoutID`, `layoutName`, `layoutType`, `layoutNumber`, `flowIDs`,
+`layouts/array/layout`: `layoutID`, `layoutName`, `layoutType` (`kFullScoreLayout`, `kPartLayout`,
+`kCustomScoreLayout`; no other value in S1), `layoutNumber`, `flowIDs`,
 `layoutPlayers/array/LayoutPlayerDefinition/playerID` and `layoutOptions` (the Layout Options dialog:
 `flowHeadingBehaviour`, casting off, `cueLayoutOptions`, `customPlayerOrder`, `staffLabelLayoutOptions`,
 frame chains and page templates). Enum options are stored by name (`kAlwaysInsertHeadings`).
@@ -877,6 +901,23 @@ no errors in `application.log`.
 *Verify:* shift a `DynamicGroupEventDefinition`'s `position` by `+1/2` in a score with dynamics (re-sorting
 the block's `events`), open in Dorico, and confirm the dynamic moves to the off-beat in the exported PDF.
 
+## 16. Catalogue (`CAT`)
+
+### CAT-1 · Names used in project files
+`Observed` · `fileVersion` 1.476–1.1456 (S1 and corpus K, 2 052 projects) · fixture: — · check none · repro: pending
+
+[`docs/catalogue.md`](docs/catalogue.md) lists the children of `kScore`, the `idGenerators` counters, stream
+types, event types (53), element tables, layout types and `propertyType` values (332) found in the projects,
+with the number of projects and the `fileVersion` range of each, and whether this specification mentions the
+name. The list says that a name exists, not what it means: each name used in a property needs its own entry.
+Event types and property overrides depend on the music, so a short range or a low count does not show when a
+name was introduced; paths that do follow the version are listed by `survey.py report` (section 6).
+
+*Verify:* `python3 experiments/survey.py scan DIR` and then `python3 experiments/survey.py catalogue` on any
+collection of projects; compare with `docs/catalogue.md`.
+
+---
+
 ## Property index
 
 | ID | Status | Versions | Fixture | Repro |
@@ -900,6 +941,7 @@ the block's `events`), open in Dorico, and confirm the dynamic moves to the off-
 | ENC-10 | Confirmed | 6.2.31, 6.2.40 | F02 | pending |
 | ENC-11 | Observed | 6.2.31, 6.2.40 | — | pending |
 | ENC-12 | Confirmed | 6.2.31, 6.2.40 | F02 | pending |
+| ENC-13 | Hypothesis | 6.1.5 (XML), 6.2.40 | F02, F08 | pending |
 | TREE-1 | Observed | 6.1.10–6.2.40 | any | pending |
 | TREE-2 | Observed | 6.1.10–6.2.40 | any | pending |
 | TREE-3 | Observed / Confirmed | 6.1.10–6.2.40 | F08 | yes |
@@ -957,6 +999,7 @@ the block's `events`), open in Dorico, and confirm the dynamic moves to the off-
 | CHORD-4 | Observed | 6.2.40 | — | pending |
 | CHORD-5 | Confirmed | 6.2.40 | F08 | yes |
 | DYN-1 | Confirmed | 6.2.40 | — | pending |
+| CAT-1 | Observed | fileVersion 1.476–1.1456 | — | pending |
 
 ## Open questions
 
