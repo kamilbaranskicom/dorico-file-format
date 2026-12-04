@@ -902,6 +902,20 @@ automatic abbreviation of consecutive same-root slash chords (e.g. `G/B` followe
 *Verify:* run `experiments/run.py --write out --only CHORD-5 fixtures/F08-chords.dorico`, open in Dorico, and
 export PDFs; the inserted `C/E` and `Fmaj7` symbols appear cleanly with no log errors.
 
+### CHORD-6 · Power-chord / open-fifth appearance (`openFifthAppearance`)
+`Confirmed` · 6.2.40 · fixture: F08 · check `CHORD-6` · repro: yes
+
+Project-wide Engraving Options for chord symbols live at
+`/kScore/scoreOptions/engravingOptions/chordSymbolEngravingOptions`. Its `openFifthAppearance` attribute
+controls how open-fifth chords (`quality = "kNoThird"`, `interval = "kNone"`, no alterations) are engraved:
+`"kOmit3"` (default, printed as `C(no3)` / `G(no3)`) or `"k5"` (printed as `C5` / `G5`, including in
+transposing parts). Changing `openFifthAppearance` from `"kOmit3"` to `"k5"` with the reference writer
+opened without errors in `application.log` (6.2.40) and switched all open-fifth chord symbols in exported
+PDFs from `(no3)` to `5` across both concert-pitch and transposing layouts.
+
+*Verify:* run `experiments/run.py --write out --only CHORD-6 fixtures/F08-chords.dorico`, open in Dorico, and
+export PDFs; the open-fifth chord at bar 1 prints as `C5` (not `C(no3)`) with no log errors.
+
 ---
 
 ## 15. Dynamics (`DYN`)
@@ -1055,6 +1069,7 @@ of the default.
 | CHORD-3 | Confirmed | 6.2.40 | F08 | yes |
 | CHORD-4 | Observed | 6.2.40 | — | pending |
 | CHORD-5 | Confirmed | 6.2.40 | F08 | yes |
+| CHORD-6 | Confirmed | 6.2.40 | F08 | yes |
 | DYN-1 | Confirmed | 6.2.40 | — | pending |
 | CAT-1 | Observed | fileVersion 1.476–1.1456 | — | pending |
 | CAT-2 | Observed | fileVersion 1.476–1.1456 | — | pending |

@@ -566,6 +566,16 @@ def _(c):
     return "%d chord(s), %d slash" % (len(evs), slash_cnt)
 
 
+@check("CHORD-6", fixtures=["F08"])
+def _(c):
+    d = c.doc()
+    opts = d.find("chordSymbolEngravingOptions")
+    expect(len(opts) == 1, "expected 1 chordSymbolEngravingOptions, got %d" % len(opts))
+    val = d.get(opts[0], "openFifthAppearance")
+    expect(val in ("kOmit3", "k5"), "unexpected openFifthAppearance: %r" % val)
+    return "openFifthAppearance=%s" % val
+
+
 @check("DYN-1")
 def _(c):
     d = c.doc()
@@ -888,6 +898,19 @@ def _(c, out):
         ev_list.insert(idx, node)
     d.save(out)
     return "Exported PDFs show C/E at beat 3 of bar 1 and Fmaj7 at beat 3 of bar 2; no log errors."
+
+
+@write("CHORD-6", fixtures=["F08"])
+def _(c, out):
+    d = c.doc()
+    opt = d.find("chordSymbolEngravingOptions")[0]
+    d.set(opt, "openFifthAppearance", "k5")
+    ev = d.find("ChordSymbolEventDefinition")[0]
+    de = d.child(d.child(d.child(ev, "chordSymbolData"), "primaryChord"), "definition")
+    d.set(de, "quality", "kNoThird")
+    d.set(de, "interval", "kNone")
+    d.save(out)
+    return "Exported PDFs show C5 (not C(no3)) at bar 1; no log errors."
 
 
 # ------------------------------------------------------------------------------------------- main
