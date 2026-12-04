@@ -797,6 +797,26 @@ def _(c, out):
     return "First two notes show playback velocities 40 and 120 in the Key Editor velocity lane; no log errors."
 
 
+@write("NOTE-6", fixtures=["F08"])
+def _(c, out):
+    d = c.doc()
+    staves = {}
+    for s in d.find("staveStreamInfo"):
+        staves.setdefault(d.get(s, "instrumentID"), {})[int(d.get(s, "nthStaveInInstrument"))] = d.get(s, "staveID")
+    own = {}
+    for v in d.find("voiceStreamInfo"):
+        own[d.get(v, "defaultLogicalStaveID")] = d.get(v, "instrumentID")
+    for e in notes(d):
+        if d.get(e, "pitch") == "64" and d.get(e, "logicalStaveIDOverride") == "-1":
+            lower = staves.get(own.get("0"), {}).get(1)
+            expect(lower is not None, "no second staff in the first instrument")
+            d.set(e, "logicalStaveIDOverride", lower)
+            d.save(out)
+            return ("Piano, bar 1: the E4 of the C major chord is drawn on the lower staff (cross-staff chord); "
+                    "C4 and G4 stay on the upper staff; no log errors.")
+    raise AssertionError("no E4 without an override")
+
+
 @write("LAY-7", fixtures=["F02"])
 def _(c, out):
     d = c.doc()

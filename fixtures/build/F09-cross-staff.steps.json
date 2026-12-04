@@ -1,0 +1,12 @@
+{
+ "comment": "F09-cross-staff.dorico is made from F08-chords.dorico: open a copy of F08, send these commands through Dorico's Remote Control API (Write mode), then save. Select All, keep only the bottom note of each chord, and cross those notes to the staff below.",
+ "base": "F08-chords.dorico",
+ "steps": [
+  "Window.SwitchMode?WindowMode=kWriteMode",
+  "Edit.SelectAll",
+  "Filter.NotesInChordsFromBottom1",
+  "Edit.CrossStaffBelow",
+  "Edit.SelectNone",
+  "File.Save"
+ ]
+}

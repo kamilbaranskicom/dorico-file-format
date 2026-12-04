@@ -77,6 +77,15 @@ Players: **Piano**, **Double Bass**, **Violin**. Time signature 4/4. Two bars of
 Chord symbols: C at bar 1, G7 at bar 2 (Shift+Q on the piano).
 Properties: PLY-2.
 
+### F09-cross-staff.dorico
+Made from F08: [`build/F09-cross-staff.steps.json`](build/F09-cross-staff.steps.json). Open a copy of
+`F08-chords.dorico`, *Edit › Select All*, *Edit › Filter › Bottom Note or Single Notes*, *Edit › Staff ›
+Cross to Staff Below* (macOS **Cmd+Shift+↓**, Windows **Ctrl+Shift+↓**), *Edit › Select None*, *File › Save*;
+then `dorico-bridge anonymize`.
+Result: in the piano, C4 (bar 1) and G3 (bar 2) are drawn on the lower staff; the other notes stay on the upper
+staff.
+Properties: NOTE-6.
+
 ## Derived files
 
 `experiments/run.py --write OUTDIR fixtures/*.dorico` produces edited copies of the fixtures for the

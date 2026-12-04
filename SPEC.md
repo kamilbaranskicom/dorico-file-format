@@ -519,21 +519,30 @@ and 120 with no errors in `application.log`.
 
 
 ### NOTE-6 · Cross-staff notes: `logicalStaveIDOverride`
-`Observed` (field and values) / `Hypothesis` (meaning) · `fileVersion` 1.476–1.1456 (S1, S2) · fixture: — · check `NOTE-6` · repro: pending
+`Confirmed` · `fileVersion` 1.476–1.1456 (S1, S2); experiments 6.2.40 · fixture: F09 · check `NOTE-6` · repro: yes
 
 Every `NoteEventDefinition` has `logicalStaveIDOverride` (all 2 073 projects with notes in S1, S2 and corpus K;
-`RestEventDefinition` has it too). The value is `-1` for almost every note. Otherwise it is a `staveID`
-(`staveStreamInfo/staveID`, TIME-4) of the same flow, in practice another staff of the note's own instrument,
-while the note stays in its voice stream (whose own staff is `voiceStreamInfo/defaultLogicalStaveID`).
-Seen in S2 on two-staff pianos, harps and celestas and on a three-staff organ, where 70 of 3 676 notes had it,
-all between the two manual staves and none to or from the pedal staff. Rare cases: the voice's own staff
-(20 notes in one project) and a staff of another instrument of the same work (one note in a piano duet).
-*Hypothesis:* this is Dorico's cross-staff notation (moving notes to the staff above or below); the note is
-drawn on that staff and keeps its voice, pitch and playback.
+`RestEventDefinition` has it too). `-1` means the note is on its voice's own staff
+(`voiceStreamInfo/defaultLogicalStaveID`, TIME-4). Any other value is the `staveID` (`staveStreamInfo/staveID`)
+of the staff the note is drawn on: Dorico's cross-staff notation (*Edit › Staff › Cross to Staff Above/Below*,
+macOS Cmd+Shift+↑/↓, Windows Ctrl+Shift+↑/↓; *Reset to Original Staff* removes it). The note stays in its
+voice stream; pitch and duration do not change.
 
-*Verify:* make a grand-staff piano fixture, move one note of the upper staff to the lower staff in Dorico,
-and compare the two files with `reference/dtndiff.py`; then write the override with the reference writer
-and check the PDF.
+*Confirmed* (6.2.40, 4 December 2026): in a copy of F08, *Cross to Staff Below* on the bottom notes of the two
+piano chords changed exactly two records, `logicalStaveIDOverride` `-1 → 1` on those notes (`1` = the piano's
+lower staff); this is F09. The reverse experiment, `experiments/run.py --write --only NOTE-6` on F08 (sets the
+E4 of the first chord to the lower staff with the reference writer), opened without log errors and the
+exported PDF shows that E4 on the lower staff while C4 and G4 stay on the upper staff.
+
+*Observed* (S1, S2): the value is `-1` for almost every note; otherwise, in practice, another staff of the same
+instrument (two-staff pianos, harps, celestas; a three-staff organ: 70 of 3 676 notes, all between the two
+manual staves, none to or from the pedal staff). Rare: the voice's own staff (20 notes in one project) and a
+staff of another instrument of the same work (one note in a piano duet).
+
+*Verify:* `python3 experiments/run.py --only NOTE-6 fixtures/F09-cross-staff.dorico` reports 2 notes on
+another staff; `reference/dtndiff.py fixtures/F08-chords.dorico fixtures/F09-cross-staff.dorico` shows the two
+overrides.
+
 ---
 
 ## 7. Lyrics (`LYR`)
@@ -1017,7 +1026,7 @@ of the default.
 | NOTE-3 | Confirmed | 6.2.40 | F02 | pending |
 | NOTE-4 | Confirmed | 6.2.40 | F07 | pending |
 | NOTE-5 | Confirmed | 6.2.40 | F02 | pending |
-| NOTE-6 | Observed / Hypothesis | fileVersion 1.476–1.1456 | — | pending |
+| NOTE-6 | Confirmed | fileVersion 1.476–1.1456; experiments 6.2.40 | F09 | yes |
 | LYR-1 | Confirmed | 6.2.31 | F04 | pending |
 | LYR-2 | Confirmed | 6.2.31 | F04 | pending |
 | LYR-3 | Hypothesis | — | F04 | pending |
