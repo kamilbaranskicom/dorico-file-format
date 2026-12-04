@@ -52,6 +52,35 @@ Work on copies. Never point the write tools at your only copy of a project.
 Established on Dorico Pro 6.1.10 to 6.2.40 (macOS). The fixtures are being created; until a property's
 check passes on a fixture it is marked `repro: pending` in SPEC.md.
 
+### Checked on
+
+| Dorico | OS | Checked | Result |
+|---|---|---|---|
+| Pro 6.1.10 – 6.2.40 | macOS | properties, fixtures F02, F08 | see SPEC.md |
+| 6.x | Windows | **wanted** | |
+| 5.x | any | **wanted** | |
+| Elements, SE | any | **wanted** | |
+
+Each [result report](https://github.com/kamilbaranskicom/dorico-file-format/issues/new?template=result-on-a-dorico-version.md)
+adds a row here.
+
+## How to help (no code needed)
+
+1. **Two minutes:** run the read-only checks on a few of your own projects (copies are not even needed;
+   nothing is written) and paste the PASS / FAIL / SKIP lines into a
+   [result report](https://github.com/kamilbaranskicom/dorico-file-format/issues/new?template=result-on-a-dorico-version.md)
+   with your Dorico version and OS. Leave out the file names if they are private; never attach your projects.
+   ```sh
+   python3 experiments/run.py ~/Documents/Dorico/*.dorico
+   ```
+2. **Half an hour:** build a missing fixture by following its recipe in
+   [`fixtures/README.md`](fixtures/README.md) (F01, F03–F07 are not built yet) and open a pull request.
+3. **With some Python:** pick a property marked `repro: pending` in SPEC.md and add the check or fixture it
+   needs; see [CONTRIBUTING.md](CONTRIBUTING.md) and issues labelled
+   [good first issue](https://github.com/kamilbaranskicom/dorico-file-format/issues?q=is%3Aissue+is%3Aopen+label%3A%22good+first+issue%22).
+
+Questions and ideas: [Discussions](https://github.com/kamilbaranskicom/dorico-file-format/discussions).
+
 ## Principles
 
 - **The file format only.** This project documents Dorico's project files for interoperability. It

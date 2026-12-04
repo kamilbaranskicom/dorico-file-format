@@ -20,3 +20,18 @@ jobs:
         run: |
           pip install --quiet git+https://github.com/kamilbaranskicom/dorico-bridge
           dorico-bridge contribute --check-only --repo . --base "origin/${{ github.base_ref }}"
+
+  # The reference parser must work wherever Dorico runs. Not a required check yet.
+  other-systems:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Checks of SPEC.md on the fixtures
+        run: python experiments/run.py --fixtures
