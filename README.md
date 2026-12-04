@@ -63,8 +63,9 @@ check passes on a fixture it is marked `repro: pending` in SPEC.md.
 | Dorico | OS | Checked | Result |
 |---|---|---|---|
 | Pro 6.1.10 – 6.2.40 | macOS | properties, fixtures F02, F08 | see SPEC.md |
-| 6.x | Windows | **wanted** | |
-| 5.x | any | **wanted** | |
+| 1.x – 6.2.40 (`fileVersion` 1.476 – 1.1456) | macOS, Windows | read-only checks on 1 854 projects (`experiments/survey.py`) | encoding (ENC) unchanged; container differences in CONT-1/2/3/7 |
+| 6.x | Windows | write tests **wanted** | |
+| 5.x | any | write tests **wanted** | |
 | Elements, SE | any | **wanted** | |
 
 Each [result report](https://github.com/kamilbaranskicom/dorico-file-format/issues/new?template=result-on-a-dorico-version.md)

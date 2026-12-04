@@ -35,6 +35,7 @@ counts as publicly reproduced when its check passes on a fixture in this reposit
 | **Run R1** | `experiments/run.py` on 135 corpus-K files (70 last saved by 6.2.40, 44 by 6.2.31, 1 by 6.2.30, 20 by 6.1.10), 3 December 2026: CONT-1, CONT-3, ENC-1, ENC-3, ENC-4, ENC-6, ENC-7, ENC-8, ENC-9, TREE-7 passed on all 135; TREE-4 on 95 (see TREE-4). |
 | **Write tests W** | About 30 edits of corpus-K files, written with the reference implementation, opened in Dorico Pro 6.2.31 / 6.2.40 on macOS, checked in `application.log` and in exported PDFs. November–December 2026. |
 | **Fixtures F** | Minimal projects made from scratch for this repository; see [`fixtures/README.md`](fixtures/README.md). |
+| **Survey S1** | `experiments/survey.py` on a private collection of 2 258 project files from many sources (macOS and Windows), 4 December 2026: 1 854 distinct projects, `fileVersion` 1.476 to 1.1456 (Dorico 1.x to 6.2.40), plus corpus K as baseline. Read-only checks only. Not published. |
 
 "Versions" below lists the `lastSavedVersion` values of the files a property was checked on. For write
 tests it lists the Dorico version that opened the written file.
@@ -58,6 +59,11 @@ Usually also present: `supplementary_data/vstaudioengine/enginedata`, `supplemen
 `supplementary_data/preview/preview.pdf`, `supplementary_data/preview/preview.png`, and other XML files under
 `supplementary_data/`.
 
+*Observed (S1):* `scoreinfo.xml` is missing in some files: all files with `fileVersion` 1.476 (Dorico 1.x),
+all 8 files with `fileVersion` 1.1059–1.1096, and 10 files with `fileVersion` 1.1452 and
+1.1456 that also have no preview (origin unknown). Readers should not require it. One project stores the
+tree as XML instead of `.dtn` (CONT-7).
+
 *Verify:* open with any ZIP tool (`unzip -l`). Confirmed because rewritten archives (W) open in Dorico.
 
 ### CONT-2 · `container.xml` names `score.dtn` as the root file
@@ -65,6 +71,10 @@ Usually also present: `supplementary_data/vstaudioengine/enginedata`, `supplemen
 
 `META-INF/container.xml` is an OCF-style container with
 `rootfile full-path="score.dtn" media-type="application/vnd.steinberg.dorico-project"`.
+
+*Observed (S1):* the root file is `score.xml` in the XML variant (CONT-7), and also in 1 of 6 files with
+`fileVersion` 1.476 that nevertheless contain `score.dtn` and no `score.xml`. Readers should look for the
+members themselves rather than trust `full-path`.
 
 *Verify:* read the XML.
 
@@ -74,6 +84,11 @@ Usually also present: `supplementary_data/vstaudioengine/enginedata`, `supplemen
 `supplementary_data/scoreinfo/scoreinfo.xml` is plain XML with title, composer, lyricist, arranger and
 other credits, player names, creation and save dates, and the elements `createdVersion` and
 `lastSavedVersion` (for example `6.1.10`, `6.2.40`).
+
+*Observed (S1):* this form (root element `Score`) is written from Dorico 6.0.22 on. Files with `fileVersion`
+1.982 to 1.1301 (1 006 projects, Dorico before 6.0) have a different `scoreinfo.xml`: root `kScore` with only
+`kTitle` and `kComposer`, and no version. For those files `kScore/fileVersion` (TREE-7) is the only version
+marker.
 
 *Verify:* read the XML; save a project in a known Dorico version and compare `lastSavedVersion` with
 *Dorico › About*.
@@ -105,6 +120,19 @@ whether Dorico accepts, for example, a stored (uncompressed) `score.dtn`.
 
 *Verify:* rewrite a fixture with `score.dtn` stored, open it in Dorico.
 
+### CONT-7 · XML variant: `score.xml` and `scorelibrary.xml`
+`Observed` (1 file) / `Hypothesis` (when Dorico writes it) · 6.1.5 · fixture: — · check none · repro: pending
+
+One project in S1 (created in 2.2.20, last saved by 6.1.5, `fileVersion` 1.1412) has `score.xml` and
+`scorelibrary.xml` instead of the two `.dtn` members, and `container.xml` names `score.xml`. Every other member
+is as in CONT-1. The XML holds the same tree as the binary encoding: one element per record, named by its key;
+an attribute record is an element with its value as text; a list record (ENC-4) carries `array="true"`;
+nodes, lists and empty records have no text. Roots are `kScore` and `kScoreLibrary`, each starting with
+`fileVersion`. *Hypothesis:* Dorico can read and write both encodings; what makes it write XML is unknown.
+
+*Verify:* find a project with `score.xml`, compare its element tree with the record tree of the same project
+saved again as `.dtn`.
+
 ---
 
 ## 2. Binary encoding of `.dtn` (`ENC`)
@@ -122,7 +150,7 @@ offset 0   8 bytes   header
 ```
 
 ### ENC-1 · Fixed header
-`Observed` · 6.1.10–6.2.40, 300 members · fixture: any · check `ENC-1` · repro: pending
+`Observed` · 6.1.10–6.2.40, 300 members · read check also on `fileVersion` 1.476–1.1456 (S1, 1 854 projects) · fixture: any · check `ENC-1` · repro: pending
 
 The first 8 bytes are always `04 00 00 00 01 00 00 00`. They contain no length or checksum. Their meaning
 (possibly a format or endianness marker) is unknown.
@@ -130,7 +158,7 @@ The first 8 bytes are always `04 00 00 00 01 00 00 00`. They contain no length o
 *Verify:* read the first 8 bytes of both members.
 
 ### ENC-2 · String tables
-`Confirmed` · 6.1.10–6.2.40 · fixture: any · check `ENC-2` · repro: pending
+`Confirmed` · 6.1.10–6.2.40 · read check also on `fileVersion` 1.476–1.1456 (S1, 1 854 projects) · fixture: any · check `ENC-2` · repro: pending
 
 After the header: a u32 count and that many NUL-terminated UTF-8 strings (the **key table**: element and
 attribute names), then a u32 count and that many NUL-terminated strings (the **value table**). Keys are
@@ -139,12 +167,12 @@ unique. Values are deduplicated in files Dorico saved.
 *Verify:* parse the tables; the record section must start exactly where they end (checked by ENC-9).
 
 ### ENC-3 · Value 0 is the empty string
-`Observed` · 6.1.10–6.2.40 · fixture: any · check `ENC-3` · repro: pending
+`Observed` · 6.1.10–6.2.40 · read check also on `fileVersion` 1.476–1.1456 (S1, 1 854 projects) · fixture: any · check `ENC-3` · repro: pending
 
 Entry 0 of the value table is `""`. Records with no value point to it.
 
 ### ENC-4 · Record layout
-`Confirmed` · 6.1.10–6.2.40, write tests 6.2.31/6.2.40 · fixture: any · check `ENC-4` · repro: pending
+`Confirmed` · 6.1.10–6.2.40, write tests 6.2.31/6.2.40 · read check also on `fileVersion` 1.476–1.1456 (S1, 1 854 projects) · fixture: any · check `ENC-4` · repro: pending
 
 After the u32 record count come the records. Each is one **type byte** followed by LEB128 fields. With `T`
 the file's base type byte (ENC-5), arithmetic mod 256:
@@ -162,7 +190,7 @@ the file's base type byte (ENC-5), arithmetic mod 256:
 because files written with this layout open in Dorico (W).
 
 ### ENC-5 · The base type byte `T` differs between members
-`Observed` · 6.1.10–6.2.40, 300 members · fixture: any · check `ENC-5` · repro: pending
+`Observed` · 6.1.10–6.2.40, 300 members · read check also on `fileVersion` 1.476–1.1456 (S1, 1 854 projects) · fixture: any · check `ENC-5` · repro: pending
 
 `T` is the type byte of record 0 (the root node). It differs between files and between `score.dtn` and
 `scorelibrary.dtn` of the same project. 26 different values were seen for `score.dtn` saved by 6.2.31
@@ -172,7 +200,7 @@ Dorico accepts (W).
 *Verify:* print the first record's type byte for several files.
 
 ### ENC-6 · `T ≡ 2 (mod 4)`
-`Observed` (pattern) / `Hypothesis` (interpretation) · 6.1.10–6.2.40, 300 members · fixture: any · check `ENC-6` · repro: pending
+`Observed` (pattern) / `Hypothesis` (interpretation) · 6.1.10–6.2.40, 300 members · read check also on `fileVersion` 1.476–1.1456 (S1, 1 854 projects) · fixture: any · check `ENC-6` · repro: pending
 
 Every `T` seen ends in binary `10` (values such as `0a`, `0e`, `16`, `3a`, `92`, `f6`). So the two low bits
 of a type byte give the record kind: `00` attribute, `01` empty, `10` node, `11` list.
@@ -183,13 +211,13 @@ decode kinds from the low two bits alone.
 different `T` of the same form (for example `T + 4`) and open it in Dorico.
 
 ### ENC-7 · The `z` field is zero
-`Observed` · 6.1.10–6.2.40 · fixture: any · check `ENC-7` · repro: pending
+`Observed` · 6.1.10–6.2.40 · read check also on `fileVersion` 1.476–1.1456 (S1, 1 854 projects) · fixture: any · check `ENC-7` · repro: pending
 
 The field after the key of empty, node and list records was 0 in every record seen. Its meaning is unknown.
 Writers copy it unchanged.
 
 ### ENC-8 · Record ids are depth-first pre-order positions
-`Confirmed` · 6.1.10–6.2.40, write tests 6.2.31/6.2.40 · fixture: any · check `ENC-8` · repro: pending
+`Confirmed` · 6.1.10–6.2.40, write tests 6.2.31/6.2.40 · read check also on `fileVersion` 1.476–1.1456 (S1, 1 854 projects) · fixture: any · check `ENC-8` · repro: pending
 
 A record's id is its index in the record list; the root is 0. Records are stored in depth-first pre-order:
 each node is followed by its first child's whole subtree, then the second child's, and so on. Child ids
@@ -199,7 +227,7 @@ always point forward.
 a project of 640 000 records). Confirmed because trees renumbered this way after insertions open in Dorico (ENC-10).
 
 ### ENC-9 · Byte-identical round trip
-`Confirmed` · 6.1.10–6.2.40, 135 files (R1) · fixture: any · check `ENC-9` · repro: pending
+`Confirmed` · 6.1.10–6.2.40, 135 files (R1) · read check also on `fileVersion` 1.476–1.1456 (S1, 1 854 projects) · fixture: any · check `ENC-9` · repro: pending
 
 Parsing a member and serialising it again with the same tables, `T` and records gives exactly the original
 bytes. This is the first check to run on files from a new Dorico version.
@@ -277,7 +305,7 @@ global` and `... local "Double Bass"` on copies, then read the entries (`check T
 
 Evidence: in R1 the check passed on 95 files and failed on 40. All 40 are intermediate revisions written by
 our own tools before they raised the counters (the bug that led to TREE-5); the current revision of every
-piece passes.
+piece passes. In S1 the check passed on all 1 854 projects (`fileVersion` 1.476–1.1456).
 
 *Verify:* compare each counter with the maximum of the matching id attribute.
 
@@ -304,9 +332,19 @@ save, and look for duplicate `eventID`s.
 
 | Saved by | `fileVersion` |
 |---|---|
+| 6.0.22 | `1.1392` |
+| 6.1.0 | `1.1416` |
+| 6.1.5 | `1.1412` (CONT-7) |
 | 6.1.10 | `1.1417` |
+| 6.2.10 | `1.1449` |
+| 6.2.20 | `1.1450` |
 | 6.2.30, 6.2.31 | `1.1452` |
 | 6.2.40 | `1.1456` |
+
+Older files record no Dorico version (CONT-3). `fileVersion` values seen in them (S1): 1.476, 1.982, 1.1059,
+1.1070, 1.1096, 1.1243, 1.1283, 1.1285, 1.1294, 1.1296, 1.1298, 1.1299, 1.1300, 1.1301. New tree paths appear
+with new values: `experiments/survey.py` lists the paths added in each `fileVersion` (S1: 1 160 in 1.982,
+281 in 1.1392).
 
 *Verify:* read `kScore/fileVersion` and `lastSavedVersion` (CONT-3).
 
@@ -723,6 +761,8 @@ and by Dorico's Print/Export PDF filename prefix (e.g. `[01 Full score].pdf`, `[
 `layouts/array` and assigning explicit `layoutNumber` values opened without errors in `application.log`
 (6.2.40) and exported PDFs with the exact new numeric prefixes in the new order.
 
+*Observed (S1):* `layoutNumber` is absent in files with `fileVersion` 1.476 and present from 1.982 on.
+
 *Verify:* run `experiments/run.py --write out --only LAY-8 fixtures/F08-chords.dorico`, open in Dorico, and
 export PDFs; filenames carry the assigned numbers (`01`, `10`, `20`, `30`) in the reordered sequence.
 
@@ -847,25 +887,26 @@ the block's `events`), open in Dorico, and confirm the dynamic moves to the off-
 | CONT-4 | Confirmed | 6.2.31, 6.2.40 | F02 | pending |
 | CONT-5 | Observed | 6.2.31 | F02 | pending |
 | CONT-6 | Hypothesis | — | — | pending |
-| ENC-1 | Observed | 6.1.10–6.2.40 | any | pending |
-| ENC-2 | Confirmed | 6.1.10–6.2.40 | any | pending |
-| ENC-3 | Observed | 6.1.10–6.2.40 | any | pending |
-| ENC-4 | Confirmed | 6.1.10–6.2.40 | any | pending |
-| ENC-5 | Observed | 6.1.10–6.2.40 | any | pending |
-| ENC-6 | Observed / Hypothesis | 6.1.10–6.2.40 | any | pending |
-| ENC-7 | Observed | 6.1.10–6.2.40 | any | pending |
-| ENC-8 | Confirmed | 6.1.10–6.2.40 | any | pending |
-| ENC-9 | Confirmed | 6.1.10–6.2.40 | any | pending |
+| CONT-7 | Observed / Hypothesis | 6.1.5 | — | pending |
+| ENC-1 | Observed | 6.1.10–6.2.40; read check fileVersion 1.476–1.1456 | any | pending |
+| ENC-2 | Confirmed | 6.1.10–6.2.40; read check fileVersion 1.476–1.1456 | any | pending |
+| ENC-3 | Observed | 6.1.10–6.2.40; read check fileVersion 1.476–1.1456 | any | pending |
+| ENC-4 | Confirmed | 6.1.10–6.2.40; read check fileVersion 1.476–1.1456 | any | pending |
+| ENC-5 | Observed | 6.1.10–6.2.40; read check fileVersion 1.476–1.1456 | any | pending |
+| ENC-6 | Observed / Hypothesis | 6.1.10–6.2.40; read check fileVersion 1.476–1.1456 | any | pending |
+| ENC-7 | Observed | 6.1.10–6.2.40; read check fileVersion 1.476–1.1456 | any | pending |
+| ENC-8 | Confirmed | 6.1.10–6.2.40; read check fileVersion 1.476–1.1456 | any | pending |
+| ENC-9 | Confirmed | 6.1.10–6.2.40; read check fileVersion 1.476–1.1456 | any | pending |
 | ENC-10 | Confirmed | 6.2.31, 6.2.40 | F02 | pending |
 | ENC-11 | Observed | 6.2.31, 6.2.40 | — | pending |
 | ENC-12 | Confirmed | 6.2.31, 6.2.40 | F02 | pending |
 | TREE-1 | Observed | 6.1.10–6.2.40 | any | pending |
 | TREE-2 | Observed | 6.1.10–6.2.40 | any | pending |
 | TREE-3 | Observed / Confirmed | 6.1.10–6.2.40 | F08 | yes |
-| TREE-4 | Observed | 6.1.10–6.2.40 | any | pending |
+| TREE-4 | Observed | 6.1.10–6.2.40; read check fileVersion 1.476–1.1456 | any | pending |
 | TREE-5 | Hypothesis | — | F02 | pending |
 | TREE-6 | Observed | 6.1.10–6.2.40 | F04 | pending |
-| TREE-7 | Observed | 6.1.10–6.2.40 | any | pending |
+| TREE-7 | Observed | 6.0.22–6.2.40 | any | pending |
 | MAP-1 | Observed | 6.1.10–6.2.40 | any | pending |
 | TIME-1 | Confirmed | 6.2.31, 6.2.40 | F02, F05 | pending |
 | TIME-2 | Observed / Confirmed | 6.1.10–6.2.40 | F02, F05, F06 | pending |
@@ -921,6 +962,7 @@ the block's `events`), open in Dorico, and confirm the dynamic moves to the off-
 
 - What the header bytes (ENC-1) and the `z` field (ENC-7) mean, and how `T` is chosen (ENC-5, ENC-6).
 - `enginedata` (audio engine state).
+- When Dorico writes the XML variant (CONT-7), and which Dorico versions match `fileVersion` 1.476–1.1301.
 - Payloads of dynamics, slurs, slash regions, chord symbols, key signatures, tempo.
 - Several flows; several block instances per stream (TIME-3).
 - Whether writing every kind of layout option directly is safe.
