@@ -35,6 +35,7 @@ counts as publicly reproduced when its check passes on a fixture in this reposit
 | **Run R1** | `experiments/run.py` on 135 corpus-K files (70 last saved by 6.2.40, 44 by 6.2.31, 1 by 6.2.30, 20 by 6.1.10), 3 December 2026: CONT-1, CONT-3, ENC-1, ENC-3, ENC-4, ENC-6, ENC-7, ENC-8, ENC-9, TREE-7 passed on all 135; TREE-4 on 95 (see TREE-4). |
 | **Write tests W** | About 30 edits of corpus-K files, written with the reference implementation, opened in Dorico Pro 6.2.31 / 6.2.40 on macOS, checked in `application.log` and in exported PDFs. November–December 2026. |
 | **Fixtures F** | Minimal projects made from scratch for this repository; see [`fixtures/README.md`](fixtures/README.md). |
+| **Survey S2** | `experiments/survey.py` on 40 projects downloaded from a public website offering free Dorico scores (classical works, 1–15 flows), 4 December 2026: last saved by Dorico 6.0.22–6.2.40, `fileVersion` 1.1392–1.1456, with S1 and corpus K as baseline. Read-only checks only. Not published. |
 | **Survey S1** | `experiments/survey.py` on a private collection of 2 258 project files from many sources (macOS and Windows), 4 December 2026: 1 854 distinct projects, `fileVersion` 1.476 to 1.1456 (Dorico 1.x to 6.2.40), plus corpus K as baseline. Read-only checks only. Not published. |
 
 "Versions" below lists the `lastSavedVersion` values of the files a property was checked on. For write
@@ -280,14 +281,14 @@ children to it turns it into a list (TREE-1), never into a node.
 ## 3. Conventions in the tree (`TREE`)
 
 ### TREE-1 · Arrays
-`Observed` · 6.1.10–6.2.40 · fixture: any · check `TREE-1` · repro: pending
+`Observed` · 6.1.10–6.2.40 · read check also on `fileVersion` 1.476–1.1456 (S1, S2) · fixture: any · check `TREE-1` · repro: pending
 
 A collection is usually a node holding one list called `array`, whose children are the items:
 `kScore/scorePlayers/array/scorePlayer`, `kScore/flows/array/flow`, `kScore/layouts/array/layout`.
 An empty collection is an *empty* record (ENC-4); it must become a list before children are added.
 
 ### TREE-2 · All values are strings
-`Observed` · 6.1.10–6.2.40 · fixture: any · check `TREE-2` · repro: pending
+`Observed` · 6.1.10–6.2.40 · read check also on `fileVersion` 1.476–1.1456 (S1, S2) · fixture: any · check `TREE-2` · repro: pending
 
 Forms seen: integers (`"52"`, `"-1"`), booleans (`"true"`, `"false"`), enum names (`"kSystemBreak"`),
 rationals (`"8"`, `"1/2"`, `"329/2"`), comma-separated id lists (`"0,2,3,5,9"`), and typed values in
@@ -295,7 +296,7 @@ property tables: `string: "kAccent"`, `int: 78`, `double: 0.5`, `bool: true`, `n
 `list: {string: "1"}`, `steamVariantList:list: {int: 44}, {int: 0}, {bool: false}`.
 
 ### TREE-3 · Property tables; local and global properties
-`Observed` (structure) / `Confirmed` (meaning of `context`) · 6.1.10–6.2.40; context 6.2.40 · fixture: F08 · check `TREE-3` · repro: yes
+`Observed` (structure) / `Confirmed` (meaning of `context`) · 6.1.10–6.2.40; context 6.2.40 · read check also on `fileVersion` 1.476–1.1456 (S1, S2) · fixture: F08 · check `TREE-3` · repro: yes
 
 Many objects have `propertyTable/entries` (a list, or an empty record when nothing is overridden). Each
 `entry` has `propertyType` (for example `kNoteSpelling`, `kCueOctaveShift`) and a typed `value`
@@ -340,7 +341,7 @@ counter to at least the largest id + 1.
 save, and look for duplicate `eventID`s.
 
 ### TREE-6 · Element ids are per table
-`Observed` · 6.1.10–6.2.40 · fixture: F04 · check `TREE-6` · repro: pending
+`Observed` · 6.1.10–6.2.40 · read check also on `fileVersion` 1.476–1.1456 (S1, S2) · fixture: F04 · check `TREE-6` · repro: pending
 
 `elementID`s in `flow/elementTables` are numbered within each table and have no counter in
 `idGenerators`. Writers use the table's largest id + 1.
@@ -356,6 +357,7 @@ save, and look for duplicate `eventID`s.
 | 6.1.0 | `1.1416` |
 | 6.1.5 | `1.1412` (CONT-7) |
 | 6.1.10 | `1.1417` |
+| 6.2.0 | `1.1444` (S2) |
 | 6.2.10 | `1.1449` |
 | 6.2.20 | `1.1450` |
 | 6.2.30, 6.2.31 | `1.1452` |
@@ -373,7 +375,7 @@ with new values: `experiments/survey.py` lists the paths added in each `fileVers
 ## 4. Top-level map of `score.dtn` (`MAP`)
 
 ### MAP-1 · Children of `kScore`
-`Observed` · 6.1.10–6.2.40 · fixture: any · check `MAP-1` · repro: pending
+`Observed` · 6.1.10–6.2.40 · read check also on `fileVersion` 1.476–1.1456 (S1, S2) · fixture: any · check `MAP-1` · repro: pending
 
 ```
 kScore
@@ -411,7 +413,7 @@ position of the rehearsal mark placed there. Confirmed because events written at
 (breaks, cues, notes) appeared in the predicted bars (W).
 
 ### TIME-2 · Stream types
-`Observed` (catalogue) / `Confirmed` (marked rows) · 6.1.10–6.2.40 · fixture: F02, F05, F06 · check `TIME-2` · repro: pending
+`Observed` (catalogue) / `Confirmed` (marked rows) · 6.1.10–6.2.40 · read check also on `fileVersion` 1.476–1.1456 (S1, S2) · fixture: F02, F05, F06 · check `TIME-2` · repro: pending
 
 `flow/eventStreams/array/eventStream` has `streamID`, `eventStreamType`, `blockInstanceIDs`.
 
@@ -426,12 +428,13 @@ position of the rehearsal mark placed there. Confirmed because events written at
 \* Confirmed by writing that event type into that stream (W).
 
 ### TIME-3 · Blocks and block instances
-`Observed` · 6.1.10–6.2.40 · fixture: F02 · check `TIME-3` · repro: pending
+`Observed` · 6.1.10–6.2.40 · read check also on `fileVersion` 1.476–1.1456 (S1, S2) · fixture: F02 · check `TIME-3` · repro: pending
 
 A stream holds block instances (`blockInstances/array/blockInstance`: `blockInstanceID`, `blockID`,
 `streamID`, `position`). Each places a block (`blocks/array/block`: `blockID`, `parentEventStreamType`,
 `events`). An event's flow position is `instance.position + event.position`. In every file seen, each
-stream had exactly one instance at position 0. Files with several instances per stream were not seen.
+stream had exactly one instance at position 0. Files with several instances per stream were not seen: not in
+S1 and S2 either (2 093 projects, 39 of them with 2 to 15 flows; the check `TIME-3` passed on all).
 
 ### TIME-4 · Staff and voice streams are mapped in `flowPlayers`
 `Confirmed` · write tests 6.2.31/6.2.40 · fixture: F06 · check `TIME-4` · repro: pending
@@ -449,13 +452,13 @@ flow/flowPlayers/array/flowPlayer
 first staff of each player, drum notes into each kit piece's voice).
 
 ### TIME-5 · Common event fields
-`Observed` · 6.1.10–6.2.40 · fixture: F02 · check `TIME-5` · repro: pending
+`Observed` · 6.1.10–6.2.40 · read check also on `fileVersion` 1.476–1.1456 (S1, S2) · fixture: F02 · check `TIME-5` · repro: pending
 
 Every event starts with `eventID`, `position`, `secondaryPosition`, `duration`, `secondaryEndOffset`,
 `propertyTable`, followed by type-specific fields.
 
 ### TIME-6 · Events are sorted by position
-`Observed` · 6.1.10–6.2.40 · fixture: F02 · check `TIME-6` · repro: pending
+`Observed` · 6.1.10–6.2.40 · read check also on `fileVersion` 1.476–1.1456 (S1, S2) · fixture: F02 · check `TIME-6` · repro: pending
 
 `events` lists in files Dorico saved are sorted by position. Writers keep them sorted. Whether Dorico
 needs this has not been tested.
@@ -514,6 +517,23 @@ others with the default 100.
 copy in Dorico, and check in the Key Editor velocity lane that the first two notes show velocities 40
 and 120 with no errors in `application.log`.
 
+
+### NOTE-6 · Cross-staff notes: `logicalStaveIDOverride`
+`Observed` (field and values) / `Hypothesis` (meaning) · `fileVersion` 1.476–1.1456 (S1, S2) · fixture: — · check `NOTE-6` · repro: pending
+
+Every `NoteEventDefinition` has `logicalStaveIDOverride` (all 2 073 projects with notes in S1, S2 and corpus K;
+`RestEventDefinition` has it too). The value is `-1` for almost every note. Otherwise it is a `staveID`
+(`staveStreamInfo/staveID`, TIME-4) of the same flow, in practice another staff of the note's own instrument,
+while the note stays in its voice stream (whose own staff is `voiceStreamInfo/defaultLogicalStaveID`).
+Seen in S2 on two-staff pianos, harps and celestas and on a three-staff organ, where 70 of 3 676 notes had it,
+all between the two manual staves and none to or from the pedal staff. Rare cases: the voice's own staff
+(20 notes in one project) and a staff of another instrument of the same work (one note in a piano duet).
+*Hypothesis:* this is Dorico's cross-staff notation (moving notes to the staff above or below); the note is
+drawn on that staff and keeps its voice, pitch and playback.
+
+*Verify:* make a grand-staff piano fixture, move one note of the upper staff to the lower staff in Dorico,
+and compare the two files with `reference/dtndiff.py`; then write the override with the reference writer
+and check the PDF.
 ---
 
 ## 7. Lyrics (`LYR`)
@@ -660,7 +680,7 @@ transposition interval whose diatonic number counts like interval names (2 = sec
 8 = octave).
 
 ### PLY-5 · Vertical score order lives in `scorePlayerGroups`
-`Confirmed` · 6.1.10–6.2.40; write tests 6.2.40 · fixture: F08 · check `PLY-5` · repro: yes
+`Confirmed` · 6.1.10–6.2.40; write tests 6.2.40 · read check also on `fileVersion` 1.476–1.1456 (S1, S2) · fixture: F08 · check `PLY-5` · repro: yes
 
 `kScore/scorePlayerGroups/array/scorePlayerGroup` stores the Setup-mode player list and controls the vertical
 stave order of any layout whose `useCustomPlayerOrder` is `"false"` (including the Full Score). The ungrouped
@@ -711,7 +731,7 @@ Cloning a part layout, giving it a new `layoutID` and `layoutName`, and pointing
 `LayoutPlayerDefinition` at another player produced a working part layout.
 
 ### LAY-3 · Layout Options are stored per layout, by option name
-`Confirmed` · 6.1.10–6.2.40; write test 6.2.40 · fixture: F02 · check `LAY-3` · repro: pending
+`Confirmed` · 6.1.10–6.2.40; write test 6.2.40 · read check also on `fileVersion` 1.476–1.1456 (S1, S2) · fixture: F02 · check `LAY-3` · repro: pending
 
 Every `layout/layoutOptions` holds the whole Layout Options dialog for that layout, grouped as in the dialog:
 `barNumberLayoutOptions` (`barNumberFrequency` `kEverySystem` | `kEveryBar` | `kEveryNBars` with
@@ -732,7 +752,7 @@ presets (A4 = 594 × 841, A3 = 841 × 1189; the exported PDFs are 595 × 842 and
 612 × 792 in the file produced a 612 × 792 pt (Letter) PDF. Landscape is width > height.
 
 ### LAY-5 · Page templates hold text frames with tokens
-`Observed` · 6.2.40 · fixture: F02 · check `LAY-5` · repro: pending
+`Observed` · 6.2.40 · read check also on `fileVersion` 1.476–1.1456 (S1, S2) · fixture: F02 · check `LAY-5` · repro: pending
 
 `layoutOptions/pagePairSetEntityID` names a `PagePairDefinitionSetDefinition` (`entityID`, `name`,
 `parentEntityID`) in `library/pagePairDefinitionSets` of `score.dtn` (the same sets are in
@@ -791,7 +811,7 @@ and by Dorico's Print/Export PDF filename prefix (e.g. `[01 Full score].pdf`, `[
 export PDFs; filenames carry the assigned numbers (`01`, `10`, `20`, `30`) in the reordered sequence.
 
 ### INFO-1 · Project Info
-`Confirmed` · 6.1.10–6.2.40; write test 6.2.40 · fixture: F02 · check `INFO-1` · repro: pending
+`Confirmed` · 6.1.10–6.2.40; write test 6.2.40 · read check also on `fileVersion` 1.476–1.1456 (S1, S2) · fixture: F02 · check `INFO-1` · repro: pending
 
 `kScore/info` holds the project fields (`title`, `subtitle`, `dedication`, `composer`, `arranger`,
 `lyricist`, `artist`, `copyist`, `publisher`, `editor`, `copyright`, `workNumber`, `composerDates`,
@@ -803,7 +823,7 @@ the same fields for that flow. Setting `info/composer` in the file showed it in 
 ## 13. Library (`LIB`)
 
 ### LIB-1 · `scorelibrary.dtn`
-`Confirmed` (encoding) / `Observed` (content) · 6.1.10–6.2.40 · fixture: any · check `LIB-1` · repro: pending
+`Confirmed` (encoding) / `Observed` (content) · 6.1.10–6.2.40 · read check also on `fileVersion` 1.476–1.1456 (S1, S2) · fixture: any · check `LIB-1` · repro: pending
 
 Same encoding as `score.dtn` (ENC-9 holds for it), root `kScoreLibrary`. Children include `instruments`,
 `instrumentNames`, `instrumentFamilies`, `instrumentScoreOrders`, `playingTechniques`,
@@ -942,25 +962,26 @@ collection of projects; compare with `docs/catalogue.md`.
 | ENC-11 | Observed | 6.2.31, 6.2.40 | — | pending |
 | ENC-12 | Confirmed | 6.2.31, 6.2.40 | F02 | pending |
 | ENC-13 | Hypothesis | 6.1.5 (XML), 6.2.40 | F02, F08 | pending |
-| TREE-1 | Observed | 6.1.10–6.2.40 | any | pending |
-| TREE-2 | Observed | 6.1.10–6.2.40 | any | pending |
-| TREE-3 | Observed / Confirmed | 6.1.10–6.2.40 | F08 | yes |
+| TREE-1 | Observed | 6.1.10–6.2.40; read check fileVersion 1.476–1.1456 | any | pending |
+| TREE-2 | Observed | 6.1.10–6.2.40; read check fileVersion 1.476–1.1456 | any | pending |
+| TREE-3 | Observed / Confirmed | 6.1.10–6.2.40; read check fileVersion 1.476–1.1456 | F08 | yes |
 | TREE-4 | Observed | 6.1.10–6.2.40; read check fileVersion 1.476–1.1456 | any | pending |
 | TREE-5 | Hypothesis | — | F02 | pending |
-| TREE-6 | Observed | 6.1.10–6.2.40 | F04 | pending |
+| TREE-6 | Observed | 6.1.10–6.2.40; read check fileVersion 1.476–1.1456 | F04 | pending |
 | TREE-7 | Observed | 6.0.22–6.2.40 | any | pending |
-| MAP-1 | Observed | 6.1.10–6.2.40 | any | pending |
+| MAP-1 | Observed | 6.1.10–6.2.40; read check fileVersion 1.476–1.1456 | any | pending |
 | TIME-1 | Confirmed | 6.2.31, 6.2.40 | F02, F05 | pending |
-| TIME-2 | Observed / Confirmed | 6.1.10–6.2.40 | F02, F05, F06 | pending |
-| TIME-3 | Observed | 6.1.10–6.2.40 | F02 | pending |
+| TIME-2 | Observed / Confirmed | 6.1.10–6.2.40; read check fileVersion 1.476–1.1456 | F02, F05, F06 | pending |
+| TIME-3 | Observed | 6.1.10–6.2.40; read check fileVersion 1.476–1.1456 | F02 | pending |
 | TIME-4 | Confirmed | 6.2.31, 6.2.40 | F06 | pending |
-| TIME-5 | Observed | 6.1.10–6.2.40 | F02 | pending |
-| TIME-6 | Observed | 6.1.10–6.2.40 | F02 | pending |
+| TIME-5 | Observed | 6.1.10–6.2.40; read check fileVersion 1.476–1.1456 | F02 | pending |
+| TIME-6 | Observed | 6.1.10–6.2.40; read check fileVersion 1.476–1.1456 | F02 | pending |
 | NOTE-1 | Confirmed / Observed | 6.2.40 | F02, F03 | pending |
 | NOTE-2 | Observed | 6.1.10–6.2.40 | F02 | yes |
 | NOTE-3 | Confirmed | 6.2.40 | F02 | pending |
 | NOTE-4 | Confirmed | 6.2.40 | F07 | pending |
 | NOTE-5 | Confirmed | 6.2.40 | F02 | pending |
+| NOTE-6 | Observed / Hypothesis | fileVersion 1.476–1.1456 | — | pending |
 | LYR-1 | Confirmed | 6.2.31 | F04 | pending |
 | LYR-2 | Confirmed | 6.2.31 | F04 | pending |
 | LYR-3 | Hypothesis | — | F04 | pending |
@@ -978,19 +999,19 @@ collection of projects; compare with `docs/catalogue.md`.
 | PLY-2 | Confirmed | 6.2.31, 6.2.40 | F08 | yes |
 | PLY-3 | Observed / Hypothesis | 6.1.10–6.2.40 | F02 | pending |
 | PLY-4 | Observed | 6.1.10–6.2.40 | F03 | pending |
-| PLY-5 | Confirmed | 6.1.10–6.2.40 | F08 | yes |
+| PLY-5 | Confirmed | 6.1.10–6.2.40; read check fileVersion 1.476–1.1456 | F08 | yes |
 | KIT-1 | Confirmed | 6.2.40 | F07 | pending |
 | KIT-2 | Observed | 6.2.40 | F07 | pending |
 | LAY-1 | Observed | 6.1.10–6.2.40 | F02 | pending |
 | LAY-2 | Confirmed | 6.2.31 | F06 | pending |
-| LAY-3 | Confirmed | 6.1.10–6.2.40 | F02 | pending |
+| LAY-3 | Confirmed | 6.1.10–6.2.40; read check fileVersion 1.476–1.1456 | F02 | pending |
 | LAY-4 | Confirmed | 6.2.40 | F02 | pending |
-| LAY-5 | Observed | 6.2.40 | F02 | pending |
+| LAY-5 | Observed | 6.2.40; read check fileVersion 1.476–1.1456 | F02 | pending |
 | LAY-6 | Observed | 6.2.40 | — | pending |
 | LAY-7 | Confirmed | 6.2.40 | F02 | pending |
 | LAY-8 | Confirmed | 6.2.40 | F08 | yes |
-| LIB-1 | Confirmed / Observed | 6.1.10–6.2.40 | any | pending |
-| INFO-1 | Confirmed | 6.1.10–6.2.40 | F02 | pending |
+| LIB-1 | Confirmed / Observed | 6.1.10–6.2.40; read check fileVersion 1.476–1.1456 | any | pending |
+| INFO-1 | Confirmed | 6.1.10–6.2.40; read check fileVersion 1.476–1.1456 | F02 | pending |
 | LIB-2 | Observed | 6.1.10–6.2.40 | any | pending |
 | LIB-3 | Confirmed / Hypothesis | 6.2.31 | — | pending |
 | CHORD-1 | Observed | 6.2.40 | F08 | yes |
