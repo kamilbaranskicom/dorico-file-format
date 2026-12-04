@@ -98,4 +98,13 @@ Questions and ideas: [Discussions](https://github.com/kamilbaranskicom/dorico-fi
 - **Evidence over belief.** Every property says how it can be checked, how strongly it is established, and
   on which Dorico version.
 
+## A note on modified files
+
+Some experiments here (`@write` in `experiments/run.py`) and the file edits in dorico-bridge produce modified
+projects, to learn how Dorico reacts to them. Steinberg advises against changing Dorico projects with any
+software other than Dorico, and cannot support projects that were changed that way
+([Steinberg's reply on the forum](https://forums.steinberg.net/t/free-tools-to-check-and-script-dorico-projects-and-a-shared-map-of-the-file-format-help-wanted/1047863/3)).
+Use such files for experiments only, never as working files, and keep your originals. Reading a project, which
+is what the checks do, changes nothing.
+
 Dorico is a trademark of Steinberg Media Technologies GmbH. This project is not affiliated with Steinberg.
