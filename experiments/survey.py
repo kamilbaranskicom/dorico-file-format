@@ -969,11 +969,14 @@ def catalogue(db, outdir, min_per_version=3):
         for f, c in fv_feats.items():
             if c[i]:
                 opt[pth][f][v] += c[i]
-    big = sorted((f for f in fv_count if fv_count[f] >= min_per_version and f != "None"), key=vkey)
+    opt_min = max(10, min_per_version)          # small groups make the most common value noisy
+    big = sorted((f for f in fv_count if fv_count[f] >= opt_min and f != "None"), key=vkey)
     changed = []
     for pth, per in opt.items():
         tops = [(f, per[f].most_common(1)[0][0]) for f in big if per[f]]
-        if len({v for _, v in tops}) > 1:
+        strong = all(per[f].most_common(1)[0][1] >= 0.8 * fv_count[f] for f, _ in tops)
+        seq_vals = [v for k, v in enumerate(v for _, v in tops) if k == 0 or v != tops[k - 1][1]]
+        if strong and len(seq_vals) > 1 and len(seq_vals) == len(set(seq_vals)):
             seq, last = [], None
             for f, v in tops:
                 if v != last:
@@ -983,7 +986,8 @@ def catalogue(db, outdir, min_per_version=3):
     L = ["Option values that are numbers, booleans or enum names. *Most common* is the value most projects have, "
          "usually the default of the Dorico version that wrote them; it is not proof of the default.", "",
          "## Most common value changed between fileVersions (%d options)" % len(changed), "",
-         "Only fileVersions with %d or more projects." % min_per_version, "", "| option | most common value |",
+         "Only fileVersions with %d or more projects; only options where at least 80%% of the projects of each "
+         "of them share the value and the value never returns to an earlier one." % opt_min, "", "| option | most common value |",
          "|---|---|"]
     L += ["| `%s` | %s |" % x for x in sorted(changed)]
     L += ["", "## All options (%d)" % len(total), "", "| option | most common value (share of projects) | values seen |",
