@@ -27,6 +27,7 @@ titles, names, lyrics or projects, only fixtures made from recipes and anonymize
 | [`SPEC.md`](SPEC.md) | The specification: properties with ID, status, versions, verification, fixture, check. |
 | [`fixtures/`](fixtures/) | Minimal test projects and the recipe for each ([`fixtures/README.md`](fixtures/README.md)). |
 | [`experiments/run.py`](experiments/run.py) | Runs the check of each property on project files; writes edited copies for write experiments. |
+| [`experiments/survey.py`](experiments/survey.py) | Surveys a large folder of projects (incrementally) and reports what SPEC.md does not cover yet: checks per Dorico version, new structures and values, version differences. |
 | [`reference/dorico_dtn.py`](reference/dorico_dtn.py) | Reference reader and writer. Pure Python 3, no dependencies. |
 | [`reference/dtndiff.py`](reference/dtndiff.py) | Tree diff of two projects, for finding new properties. |
 | [`CONTRIBUTING.md`](CONTRIBUTING.md) | How to add a property or report a result on a new version. |
@@ -45,6 +46,9 @@ python3 experiments/run.py --write out fixtures/F02-flute.dorico
 
 # what did Dorico change?
 python3 reference/dtndiff.py before.dorico after.dorico
+
+# many projects (any Dorico versions): what is not in SPEC.md yet? Run again to add new files.
+python3 experiments/survey.py scan ~/Documents/Dorico
 ```
 
 Work on copies. Never point the write tools at your only copy of a project.
