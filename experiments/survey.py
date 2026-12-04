@@ -4,6 +4,7 @@ Survey a folder of Dorico projects and report what SPEC.md does not cover yet.
 
     python3 experiments/survey.py scan  DIR [DIR ...]   # analyse new or changed .dorico files, then report
     python3 experiments/survey.py report                 # report only, from what was analysed so far
+    python3 experiments/survey.py catalogue              # path-free tables of names used (SPEC.md, CAT-1)
 
 Built for large, growing collections (several GB, many Dorico versions, files still being copied):
 
@@ -155,11 +156,12 @@ def xml_features(gen, data, feats):
     return root
 
 
-def tree_features(member, buf, feats, info):
-    header, K, V, recs, T = _cached_parse(buf)
+def tree_features(member, parsed, feats, info):
+    header, K, V, recs, T = parsed
     lib = member != "score.dtn"
     pk, ek = ("lib.path", "lib.enum") if lib else ("path", "enum")
-    feats.add(("kind", "%s: T %% 4 = %d" % (member, T % 4)))
+    if T is not None:
+        feats.add(("kind", "%s: T %% 4 = %d" % (member, T % 4)))
     counts = collections.Counter()
     stack = [(0, "")]
     while stack:
@@ -195,7 +197,8 @@ def tree_features(member, buf, feats, info):
                          "kScore/layouts/array/layout"):
                     counts[p.rsplit("/", 1)[1]] += 1
             stack.extend((c, p) for c in reversed(kids))
-    info[member] = {"records": len(recs), "keys": len(K), "values": len(V), "T": "%02x" % T}
+    info[member] = {"records": len(recs), "keys": len(K), "values": len(V),
+                    "T": "%02x" % T if T is not None else "xml"}
     if not lib:
         info["counts"] = dict(counts)
         root = recs[0]
@@ -230,14 +233,16 @@ def analyze(task):
                         e = root.find(tag)
                         if e is not None and e.text and VERSION.fullmatch(e.text.strip()):
                             info[tag] = e.text.strip()
+        names = z.namelist()
         for m in MEMBERS:
-            if m not in z.namelist():
+            xml = m not in names and dorico_dtn.XML_MEMBERS[m] in names       # CONT-7
+            if m not in names and not xml:
                 continue
-            buf = z.read(m)
+            buf = z.read(dorico_dtn.XML_MEMBERS[m] if xml else m)
             info.setdefault("first16", {})[m] = buf[:16].hex()
-            feats.add(("header", "%s: %s" % (m, buf[:8].hex())))
+            feats.add(("header", "%s: %s" % (m, "XML variant" if xml else buf[:8].hex())))
             try:
-                tree_features(m, buf, feats, info)
+                tree_features(m, dorico_dtn.parse_xml(buf) if xml else _cached_parse(buf), feats, info)
             except Exception as e:  # noqa: BLE001
                 out["error"] = "%s: %s: %s" % (m, type(e).__name__, str(e)[:200])
         if run_checks:
@@ -325,7 +330,9 @@ def scan(db, roots, role, settle, jobs, run_checks, run_id, limit=None):
              db.c.execute("SELECT path, size, mtime, ctime, status FROM files")}
     have = {k for (k,) in db.c.execute("SELECT ckey FROM contents WHERE av >= ?", (ANALYSIS_VERSION,))}
     stale = {p for (p,) in db.c.execute("SELECT f.path FROM files f JOIN contents c ON c.ckey = f.ckey"
-                                        " WHERE c.av < ?", (ANALYSIS_VERSION,))}
+                                        " WHERE c.av < ? OR c.info NOT LIKE '%\"score.dtn\": {%'",
+                                        (ANALYSIS_VERSION,))}
+    have -= {k for (k,) in db.c.execute("SELECT ckey FROM contents WHERE info NOT LIKE '%\"score.dtn\": {%'")}
     todo, stats = [], collections.Counter()
     for root in roots:
         root = os.path.abspath(root)
@@ -686,11 +693,61 @@ def report(db, out_md, out_json, top, run_id, min_per_version=3):
     print("report: %s%s" % (out_md, (" and " + out_json) if out_json else ""), file=sys.stderr)
 
 
+# ------------------------------------------------------------------------------------------- catalogue
+
+CATALOGUE = [
+    ("Children of `kScore`", "path", re.compile(r"kScore/(\w+)$")),
+    ("`idGenerators` counters (TREE-4)", "path", re.compile(r"kScore/idGenerators/(\w+)$")),
+    ("Stream types (`eventStreamType`, TIME-2)", "enum", re.compile(r"eventStreamType=(\w+)$")),
+    ("Event types (children of `events`)", "event", re.compile(r"(\w+)$")),
+    ("Element tables (`flow/elementTables`)", "path",
+     re.compile(r"kScore/flows/array/flow/elementTables/array/(\w+)$")),
+    ("Layout types (`layoutType`)", "enum", re.compile(r"layoutType=(\w+)$")),
+    ("Property overrides (`propertyType`, TREE-3)", "prop", re.compile(r"(\w+)$")),
+]
+
+
+def catalogue(db, out):
+    """Path-free tables of the names a collection uses, with the fileVersion range of each (SPEC.md, CAT-1)."""
+    fid = {i: (k, n) for (k, n), i in db.fid.items()}
+    rows = db.c.execute("""SELECT c.info, c.feats FROM contents c JOIN files f ON f.ckey = c.ckey
+                           WHERE f.status = 'done' GROUP BY c.ckey""").fetchall()
+    cnt, fvs = collections.Counter(), collections.defaultdict(set)
+    for info, blob in rows:
+        fv = json.loads(info).get("fileVersion")
+        for i in unpack(blob):
+            cnt[i] += 1
+            if fv:
+                fvs[i].add(fv)
+    toks = spec_tokens()
+    L = ["# Catalogue of names in Dorico project files", "",
+         "Generated by `experiments/survey.py catalogue` on %d projects (%s). Each table lists a kind of "
+         "name, the number of projects that use it, and the lowest and highest `fileVersion` (TREE-7) of those "
+         "projects. A name used by few projects need not be new: it may simply be rare. "
+         "*In SPEC* says whether SPEC.md mentions the name. See SPEC.md, CAT-1." % (
+             len(rows), time.strftime("%Y-%m-%d"))]
+    for title, kind, rx in CATALOGUE:
+        items = []
+        for i, (k, n) in fid.items():
+            m = rx.search(n) if k == kind and i in cnt else None
+            if m:
+                v = sorted(fvs[i], key=vkey)
+                items.append((m.group(1), cnt[i], v[0] if v else "", v[-1] if v else ""))
+        L += ["", "## %s (%d)" % (title, len(items)), "",
+              "| name | projects | fileVersion | in SPEC |", "|---|---|---|---|"]
+        for name, n, lo, hi in sorted(items, key=lambda x: (-x[1], x[0])):
+            L.append("| `%s` | %d | %s | %s |" % (name, n, lo if lo == hi else "%s–%s" % (lo, hi),
+                                                  "yes" if name in toks else ""))
+    with open(out, "w", encoding="utf-8") as fh:
+        fh.write("\n".join(L) + "\n")
+    print("catalogue: %s" % out, file=sys.stderr)
+
+
 # ------------------------------------------------------------------------------------------- main
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("command", choices=("scan", "report"))
+    ap.add_argument("command", choices=("scan", "report", "catalogue"))
     ap.add_argument("dirs", nargs="*", help="folders (or files) to survey")
     ap.add_argument("--db", default="dorico-survey.sqlite", help="results database (default: %(default)s)")
     ap.add_argument("--out", default="dorico-survey-report.md", help="Markdown report (default: %(default)s)")
@@ -704,6 +761,7 @@ def main():
     ap.add_argument("--limit", type=int, help="analyse at most N files in this run (for a trial)")
     ap.add_argument("--min-per-version", type=int, default=3,
                     help="projects a version needs to count in section 6 (default 3)")
+    ap.add_argument("--catalogue-out", default="dorico-catalogue.md", help="output of `catalogue`")
     ap.add_argument("--top", type=int, default=40, help="items per report section (default 40)")
     a = ap.parse_args()
     if a.command == "scan" and not a.dirs:
@@ -720,7 +778,10 @@ def main():
         print("baseline: %s" % dict(st), file=sys.stderr)
         st = scan(db, a.dirs, "survey", a.settle, a.jobs, not a.no_checks, run_id, a.limit)
         print("survey: %s" % dict(st), file=sys.stderr)
-    report(db, a.out, a.json, a.top, run_id, a.min_per_version)
+    if a.command == "catalogue":
+        catalogue(db, a.catalogue_out)
+    else:
+        report(db, a.out, a.json, a.top, run_id, a.min_per_version)
     db.c.execute("UPDATE runs SET finished = ? WHERE id = ?", (time.time(), run_id))
     db.c.commit()
 
