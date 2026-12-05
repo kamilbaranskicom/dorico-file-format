@@ -36,7 +36,7 @@ counts as publicly reproduced when its check passes on a fixture in this reposit
 | **Write tests W** | About 30 edits of corpus-K files, written with the reference implementation, opened in Dorico Pro 6.2.31 / 6.2.40 on macOS, checked in `application.log` and in exported PDFs. November–December 2026. |
 | **Fixtures F** | Minimal projects made from scratch for this repository; see [`fixtures/README.md`](fixtures/README.md). |
 | **Survey S2** | `experiments/survey.py` on 40 projects downloaded from a public website offering free Dorico scores (classical works, 1–15 flows), 4 December 2026: last saved by Dorico 6.0.22–6.2.40, `fileVersion` 1.1392–1.1456, with S1 and corpus K as baseline. Read-only checks only. Not published. |
-| **Survey S1** | `experiments/survey.py` on a private collection of 2 258 project files from many sources (macOS and Windows), 4 December 2026: 1 854 distinct projects, `fileVersion` 1.476 to 1.1456 (Dorico 1.x to 6.2.40), plus corpus K as baseline. Read-only checks only. Not published. |
+| **Survey S1** | `experiments/survey.py` on a private collection of 2 258 project files from many sources (macOS and Windows), 4 December 2026: 1 854 distinct projects, `fileVersion` 1.476 to 1.1456 (Dorico 1.x to 6.2.40), plus corpus K as baseline. Read-only checks only. Not published. Scanned again on 5 December 2026 (survey v5: library entity ids, LIB-4..LIB-7, LAY-9, PLAY-1; 2096 distinct projects with S2 and corpus K). |
 
 "Versions" below lists the `lastSavedVersion` values of the files a property was checked on. For write
 tests it lists the Dorico version that opened the written file.
@@ -819,6 +819,14 @@ and by Dorico's Print/Export PDF filename prefix (e.g. `[01 Full score].pdf`, `[
 *Verify:* run `experiments/run.py --write out --only LAY-8 fixtures/F08-chords.dorico`, open in Dorico, and
 export PDFs; filenames carry the assigned numbers (`01`, `10`, `20`, `30`) in the reordered sequence.
 
+### LAY-9 · Frame chain ids are unique within a page set
+`Observed` · `fileVersion` 1.476–1.1456 (S1, S2 and corpus K) · fixture: any · check `LAY-9` · repro: yes
+
+Within one `frameChainDefinitions` node (page templates, LAY-5) every `frameChainDefinitionID` is different,
+across all its lists (music and text frame chains).
+
+*Verify:* `python3 experiments/run.py --only LAY-9 FILE`.
+
 ### INFO-1 · Project Info
 `Confirmed` · 6.1.10–6.2.40; write test 6.2.40 · read check also on `fileVersion` 1.476–1.1456 (S1, S2) · fixture: F02 · check `INFO-1` · repro: pending
 
@@ -852,6 +860,71 @@ Copying these four items made a user-defined instrument usable in another projec
 `InstrumentEntityDefinition`; the `InstrumentNameEntityDefinition` its `nameID` points to; its id in the
 family's `instrumentDefinitionIDs`; its id in each score order's `instrumentIDs`. Whether all four are
 required was not tested.
+
+*Write test (6.2.40):* a user percussion instrument with a user parent, copied from a corpus-K project into a
+copy of F02 together with every stored entity it refers to (LIB-5: its parent, both name entities, its
+percussion data) and added to the three score orders' `instrumentIDs`, in both members, opened without
+library errors in `application.log`; after Dorico saved the file, all of them were still there. This does not
+show that the instrument can be used: it shows that Dorico keeps such a copy. `dorico-bridge entities copy`
+does this for any entity.
+
+### LIB-4 · Entity ids: one prefix per collection, `.user.` for user-made entities
+`Observed` · `fileVersion` 1.476–1.1456 (S1, S2 and corpus K) · fixture: any · check none (survey) · repro: pending
+
+Library entities are identified by a string `entityID`, unique within a collection (`<collection>/entities/<Kind>`).
+Every collection uses one prefix before the first dot: `pt.` (playingTechniques), `paragraph.`
+(paragraphStyles), `font.` (fontstyles), `linestyle.`, `notehead.`, `noteheadset.`, `clef.`, `comp.`
+(compositeDefinitions), `instrument.`, `instrumentname.`, `xmap.`, `pageset.`, and so on (all of them in
+[`docs/catalogue-entities.md`](docs/catalogue-entities.md)). A few older collections have two spellings
+(`accidental system.` and `accidental-system.`, `temperament definition.` and `temperament-definition.`).
+`percussionInstrumentDataCollectionDefinition` holds `percussion-instrument-data.` and `instrumentname.` ids.
+Entities made by the user carry `.user.` after the prefix, usually followed by 32 hexadecimal digits
+(`paragraph.user.1a2b…`) and sometimes by a name made from the entity's name (`pt.user.<name>`). `entityID` also appears outside
+the library, on a player's `instrument` (PLY-3) and on some events (`line.`, `ornament.`): there it names the
+library entity used.
+
+*Verify:* as CAT-1; then read the first table of `catalogue-entities.md`.
+
+### LIB-5 · References by entity id
+`Observed` · `fileVersion` 1.476–1.1456 (S1, S2 and corpus K) · fixture: any · check none (survey) · repro: pending
+
+Entities refer to other entities by id, as a single id or as a list separated by `", "` (comma and space).
+Some keys say so (`…EntityID`, `…EntityIDs`, `techniqueID`); many do not: `nameID`, `fontStyle`,
+`techniqueIDs`, `percussionInstrumentDataID`, `defaultNoteheadSet`, `barNumbersParagraphStyle`, `instrumentIDs`
+and others listed in `catalogue-entities.md`. A reference is recognised by its value naming an entity the project
+stores.
+
+A reference can name an entity the project does not store: a built-in Dorico entity that the project does not
+use (most `instrumentEntityID` values of percussion kit components, `pta.unpitchedOpen`; Dorico supplies these),
+or a user-made entity that no longer exists (`techniqueID` in 192 of 2096 projects, `lineStyleEntityID` in 16,
+`pagePairSetEntityID` in 11, `compositeEntityID` in 9). Built-in score orders list user-made instruments that are
+not stored (`instrument.user.sampler`) in files saved by Dorico itself. A reader must tolerate both; a writer
+that copies an entity must copy the stored entities it refers to that the destination lacks.
+
+*Verify:* as CAT-1; then read the second table of `catalogue-entities.md`.
+
+### LIB-6 · `parentEntityID`: an entity inherits from its parent
+`Observed` (structure) / `Hypothesis` (meaning of `inheritanceMask`) · `fileVersion` 1.476–1.1456 (S1, S2 and corpus K) · fixture: any · check none (survey) · repro: pending
+
+Entities carry `parentEntityID` (empty: no parent) and `inheritanceMask`. Paragraph styles inherit from
+`paragraph.defaulttext`, `paragraph.stafflabels`, `paragraph.title`, `paragraph.lyrics` and others; font
+styles from `font.defaulttext`, `font.defaultmusic`, `font.defaultmusictext`, `font.lyrics`; playing
+techniques from `pt.natural`; expression maps from `xmap.default`; percussion kits from
+`kit-definition.kit.drum.set`; user-made instruments from a built-in instrument or from another user-made
+one. Most other collections never have a parent. **The parent is always stored in the project** (2096 projects,
+no exception), so a copied entity needs its parents copied first. `inheritanceMask` (e.g. `0x7FFBF79`) probably
+marks which fields come from the parent; not tested.
+
+*Verify:* as CAT-1; then read the third table of `catalogue-entities.md`.
+
+### LIB-7 · Composite ids start with `comp.`
+`Observed` · `fileVersion` 1.476–1.1456 (S1, S2 and corpus K) · fixture: any · check `LIB-7` · repro: yes
+
+Every `compositeID` and `compositeEntityID` value starts with `comp.` (the prefix of `compositeDefinitions`,
+LIB-4). For a `RestDefinition`, `compositeID` is `comp.` followed by its own `entityID` after the first dot
+(`rest.rest16th` → `comp.rest16th`).
+
+*Verify:* `python3 experiments/run.py --only LIB-7 FILE`.
 
 ---
 
@@ -930,7 +1003,18 @@ no errors in `application.log`.
 *Verify:* shift a `DynamicGroupEventDefinition`'s `position` by `+1/2` in a score with dynamics (re-sorting
 the block's `events`), open in Dorico, and confirm the dynamic moves to the off-beat in the exported PDF.
 
-## 16. Catalogue (`CAT`)
+## 16. Playback data (`PLAY`)
+
+### PLAY-1 · Plugin rack slots are numbered by position
+`Observed` · `fileVersion` 1.476–1.1456 (S1, S2 and corpus K) · fixture: F08, F09 · check `PLAY-1` · repro: yes
+
+In `kScore/playModeData/pluginRackContents/entries`, each entry's `slotID` is its position in the list,
+counting from 0 (2077 projects; the others have no plugin rack entries). Whether Dorico accepts other numbers
+was not tested.
+
+*Verify:* `python3 experiments/run.py --only PLAY-1 FILE`.
+
+## 17. Catalogue (`CAT`)
 
 ### CAT-1 · Names used in project files
 `Observed` · `fileVersion` 1.476–1.1456 (S1, S2 and corpus K) · fixture: — · check none · repro: pending
@@ -941,7 +1025,8 @@ number of projects and the `fileVersion` range of each, and whether this specifi
 Companion files list, for the same projects: the fields of each event type and the kind of each value
 ([`catalogue-events.md`](docs/catalogue-events.md)); the kinds and enum values of each property override
 ([`catalogue-properties.md`](docs/catalogue-properties.md)); every enum attribute with its values
-([`catalogue-enums.md`](docs/catalogue-enums.md)); ZIP members and XML elements
+([`catalogue-enums.md`](docs/catalogue-enums.md)); library entity ids, references between entities and
+parents ([`catalogue-entities.md`](docs/catalogue-entities.md), LIB-4..LIB-7); ZIP members and XML elements
 ([`catalogue-container.md`](docs/catalogue-container.md)). The lists say that a name exists and what kind of
 value it holds, not what it means: each name used in a property needs its own entry. Event types and
 property overrides depend on the music, so a short range or a low count does not show when a name was
@@ -959,7 +1044,7 @@ to elsewhere under the same name or an alias (`voiceStreamID` → `streamID`, `d
 `logicalStaveIDOverride` → `staveID`, `barDivisionElementID` → `elementID`). For every reference,
 [`docs/catalogue-ids.md`](docs/catalogue-ids.md) gives the number of projects in which all values resolve, the
 number with at least one value that does not, and references to identifiers defined nowhere in `score.dtn`
-(library and playback ids). `-1` means "none" and is ignored.
+(playback ids). String ids of library entities are covered by LIB-5. `-1` means "none" and is ignored.
 
 Most references resolve in every project. Files saved by Dorico itself (S1, S2) also keep references to
 things that no longer exist: `cycleLocators/flowID` (52 projects), the `blockInstanceID` of a property
@@ -1055,16 +1140,22 @@ of the default.
 | LAY-6 | Observed | 6.2.40 | — | pending |
 | LAY-7 | Confirmed | 6.2.40 | F02 | pending |
 | LAY-8 | Confirmed | 6.2.40 | F08 | yes |
+| LAY-9 | Observed | fileVersion 1.476–1.1456 | any | yes |
 | LIB-1 | Confirmed / Observed | 6.1.10–6.2.40; read check fileVersion 1.476–1.1456 | any | pending |
 | INFO-1 | Confirmed | 6.1.10–6.2.40; read check fileVersion 1.476–1.1456 | F02 | pending |
 | LIB-2 | Observed | 6.1.10–6.2.40 | any | pending |
-| LIB-3 | Confirmed / Hypothesis | 6.2.31 | — | pending |
+| LIB-3 | Confirmed / Hypothesis | 6.2.31; write test 6.2.40 | — | pending |
+| LIB-4 | Observed | fileVersion 1.476–1.1456 | any | pending |
+| LIB-5 | Observed | fileVersion 1.476–1.1456 | any | pending |
+| LIB-6 | Observed / Hypothesis | fileVersion 1.476–1.1456 | any | pending |
+| LIB-7 | Observed | fileVersion 1.476–1.1456 | any | yes |
 | CHORD-1 | Observed | 6.2.40 | F08 | yes |
 | CHORD-2 | Confirmed | 6.2.40 | F08 | yes |
 | CHORD-3 | Confirmed | 6.2.40 | F08 | yes |
 | CHORD-4 | Observed | 6.2.40 | — | pending |
 | CHORD-5 | Confirmed | 6.2.40 | F08 | yes |
 | DYN-1 | Confirmed | 6.2.40 | — | pending |
+| PLAY-1 | Observed | fileVersion 1.476–1.1456 | F08, F09 | yes |
 | CAT-1 | Observed | fileVersion 1.476–1.1456 | — | pending |
 | CAT-2 | Observed | fileVersion 1.476–1.1456 | — | pending |
 | CAT-3 | Observed | fileVersion 1.476–1.1456 | — | pending |

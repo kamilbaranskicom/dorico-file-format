@@ -60,7 +60,7 @@ import dorico_dtn  # noqa: E402
 import run as spec_checks  # noqa: E402  (experiments/run.py)
 
 MEMBERS = ("score.dtn", "scorelibrary.dtn")
-ANALYSIS_VERSION = 3    # raise when analyze() changes: projects analysed by an older version are analysed again
+ANALYSIS_VERSION = 5    # raise when analyze() changes: projects analysed by an older version are analysed again
 ENUM = re.compile(r"k[A-Z][A-Za-z0-9_]*")
 TYPED = re.compile(r"([a-z][A-Za-z]*(?::[a-z][A-Za-z]*)*): ")
 TYPED_KNOWN = {"string", "int", "double", "bool", "null", "list"}
@@ -98,6 +98,11 @@ KIND_TITLE = {
     "xmlattr": "XML attribute names",
     "header": "first 8 bytes of .dtn members (ENC-1)",
     "kind": "record kinds by low two bits of T (ENC-6)",
+    "entns": "library entity id prefixes per collection (LIB-4)",
+    "entref": "references by entity id (LIB-5)",
+    "entparent": "parentEntityID per collection (LIB-6)",
+    "entrefkey": "other keys whose values name stored entities (LIB-5)",
+    "entrule": "entity and slot id rules (LIB-7, LAY-9, PLAY-1)",
 }
 
 
@@ -308,6 +313,103 @@ def tree_features(member, parsed, feats, info):
                 info["fileVersion"] = V[recs[c][2]]
 
 
+BUILTIN_ID = re.compile(r"[a-z][a-z0-9_-]*(\.[A-Za-z0-9_-]+)*")
+ENTITY_REF = re.compile(r"\w+EntityIDs?$|techniqueID$")
+
+
+def _id_kind(v):
+    """An entity id as the survey may keep it: user-made ids (`.user.`) and anything unusual are not kept."""
+    if ".user." in v or v.startswith("user."):
+        return "user"
+    return v if len(v) <= 60 and BUILTIN_ID.fullmatch(v) else "other"
+
+
+def entity_scan(parsed, ent):
+    """Collect the library entities of one member (score.dtn or scorelibrary.dtn) and the attributes that refer
+    to entities by id; entity_features() judges them once both members are read (LIB-4..LIB-8, LAY-9)."""
+    header, K, V, recs, T = parsed
+    stack = [(0, "")]
+    while stack:
+        i, pp = stack.pop()
+        r = recs[i]
+        k = K[r[1]]
+        p = pp + "/" + k if pp else k
+        if r[0] not in "nl":
+            continue
+        kids = r[3]
+        attrs = {K[recs[c][1]]: V[recs[c][2]] for c in kids if recs[c][0] == "a"}
+        eid = attrs.get("entityID")
+        if eid is not None and r[0] == "n":
+            segs = p.split("/")
+            coll = segs[-3] if len(segs) >= 3 and segs[-2] == "entities" else segs[-2] if len(segs) >= 2 else "?"
+            ent["defs"].add(eid)
+            ent["entities"].append((coll, k, eid, attrs.get("parentEntityID"), attrs.get("compositeID")))
+        for a, v in attrs.items():
+            if a in ("entityID", "parentEntityID") or not v:
+                continue
+            if ENTITY_REF.search(a):
+                for one in (x.strip() for x in v.split(",") if x.strip()) if a.endswith("IDs") else [v]:
+                    ent["refs"].append((a, one))
+            elif "." in v and len(v) < 4000 and " " not in v.replace(", ", ","):
+                ent["maybe"].append((a, v))      # value may name entities under another key (nameID, instrumentIDs)
+            if a in ("compositeEntityID",):
+                ent["rules"].append(("compositeEntityID starts with comp.", v.startswith("comp.")))
+        if k == "pluginRackContents":
+            for c in kids:
+                if K[recs[c][1]] == "entries" and recs[c][0] in "nl":
+                    for idx, e in enumerate(recs[c][3]):
+                        if recs[e][0] in "nl":
+                            sl = [V[recs[x][2]] for x in recs[e][3] if recs[x][0] == "a" and K[recs[x][1]] == "slotID"]
+                            if sl:
+                                ent["rules"].append(("pluginRackContents slotID = position", sl[0] == str(idx)))
+        if k == "frameChainDefinitions":
+            ids, st2 = [], [i]
+            while st2:
+                j = st2.pop()
+                rj = recs[j]
+                if rj[0] == "a" and K[rj[1]] == "frameChainDefinitionID":
+                    ids.append(V[rj[2]])
+                elif rj[0] in "nl":
+                    st2.extend(rj[3])
+            ent["rules"].append(("frameChainDefinitionID unique within frameChainDefinitions", len(ids) == len(set(ids))))
+        stack.extend((c, p) for c in reversed(kids))
+
+
+def entity_features(ent, feats):
+    defs = ent["defs"]
+    seen_ns, parents = set(), set()
+    for coll, k, eid, parent, comp in ent["entities"]:
+        pre = eid.split(".", 1)[0] + "." if "." in eid else "(no dot)"
+        seen_ns.add((coll, pre if re.fullmatch(r"[a-z][a-z0-9 _-]*\.", pre) else "other"))
+        if parent is not None:
+            kind = "empty" if parent == "" else _id_kind(parent)
+            res = "" if parent == "" else (" (stored)" if parent in defs else " (not stored)")
+            parents.add((coll, kind + res))
+        if comp is not None:
+            ent["rules"].append(("compositeID starts with comp.", comp.startswith("comp.")))
+            if k == "RestDefinition" and "." in eid:
+                ent["rules"].append(("RestDefinition compositeID = comp. + entityID after its first dot",
+                                     comp == "comp." + eid.split(".", 1)[1]))
+    for coll, pre in seen_ns:
+        feats.add(("entns", "%s : %s" % (coll, pre)))
+    for coll, kind in parents:
+        feats.add(("entparent", "%s : %s" % (coll, kind)))
+    status = collections.defaultdict(set)
+    for a, v in ent["refs"]:
+        status[a].add("resolves" if v in defs else "missing (user id)" if _id_kind(v) == "user" else "missing")
+    for a, sts in status.items():
+        for st in sts:
+            feats.add(("entref", "%s : %s" % (a, st)))
+    for a, v in ent["maybe"]:
+        if any(x.strip() in defs for x in v.split(",")):
+            feats.add(("entrefkey", a))
+    rules = collections.defaultdict(bool)
+    for name, ok in ent["rules"]:
+        rules[name] = rules.get(name, True) and ok
+    for name, ok in rules.items():
+        feats.add(("entrule", "%s : %s" % (name, "holds" if ok else "broken")))
+
+
 def analyze(task):
     """Runs in a worker. Returns a dict; never raises. `x.zip::inner.dorico` is a project inside a ZIP."""
     path, run_checks = task
@@ -349,6 +451,7 @@ def analyze(task):
                         if e is not None and e.text and VERSION.fullmatch(e.text.strip()):
                             info[tag] = e.text.strip()
         names = z.namelist()
+        ent = {"defs": set(), "entities": [], "refs": [], "rules": [], "maybe": []}
         for m in MEMBERS:
             xml = m not in names and dorico_dtn.XML_MEMBERS[m] in names       # CONT-7
             if m not in names and not xml:
@@ -357,9 +460,12 @@ def analyze(task):
             info.setdefault("first16", {})[m] = buf[:16].hex()
             feats.add(("header", "%s: %s" % (m, "XML variant" if xml else buf[:8].hex())))
             try:
-                tree_features(m, dorico_dtn.parse_xml(buf) if xml else _cached_parse(buf), feats, info)
+                parsed = dorico_dtn.parse_xml(buf) if xml else _cached_parse(buf)
+                tree_features(m, parsed, feats, info)
+                entity_scan(parsed, ent)
             except Exception as e:  # noqa: BLE001
                 out["error"] = "%s: %s: %s" % (m, type(e).__name__, str(e)[:200])
+        entity_features(ent, feats)
         if run_checks:
             c = spec_checks.Ctx(path)
             for pid, (f, fx) in spec_checks.CHECKS.items():
@@ -855,7 +961,7 @@ def catalogue(db, outdir, min_per_version=3):
     """Path-free Markdown files describing what a collection uses (SPEC.md, CAT-1..CAT-3):
     catalogue.md (names), catalogue-events.md (event fields), catalogue-properties.md (property overrides and
     their values), catalogue-enums.md, catalogue-options.md (most common option values per fileVersion),
-    catalogue-ids.md (identifier references), catalogue-history.md (format changes per fileVersion),
+    catalogue-ids.md (identifier references), catalogue-entities.md (library entity ids), catalogue-history.md (format changes per fileVersion),
     catalogue-container.md (ZIP members and XML files)."""
     os.makedirs(outdir, exist_ok=True)
     fid = {i: (k, n) for (k, n), i in db.fid.items()}
@@ -907,7 +1013,8 @@ def catalogue(db, outdir, min_per_version=3):
               for n, c, r in sorted(items, key=lambda x: (-x[1], x[0]))] + [""]
     L += ["More: [event fields](catalogue-events.md), [property overrides](catalogue-properties.md), "
           "[enum values](catalogue-enums.md), [option values](catalogue-options.md), "
-          "[identifier references](catalogue-ids.md), [format history](catalogue-history.md), "
+          "[identifier references](catalogue-ids.md), [library entities](catalogue-entities.md), "
+          "[format history](catalogue-history.md), "
           "[container](catalogue-container.md)."]
     write("catalogue.md", "Catalogue of names in Dorico project files", L)
 
@@ -1014,6 +1121,54 @@ def catalogue(db, outdir, min_per_version=3):
         L.append("| `%s` | `%s` | %s | %s | %s |" % (pth, fam, r.get("ok", ""), r.get("broken", ""),
                                                    r.get("no definition", "")))
     write("catalogue-ids.md", "Identifier references", L)
+
+    # library entities (string ids) -----------------------------------------------------------------------
+    ns = collections.defaultdict(list)
+    for i in by_kind["entns"]:
+        coll, pre = fid[i][1].rsplit(" : ", 1)
+        ns[coll].append((pre, cnt[i]))
+    L = ["Library entities are identified by strings (`entityID`), not by integers (CAT-2 covers integers). The "
+         "survey keeps only the part of each id before its first dot, and user-made ids only as `user`.", "",
+         "## Id prefix per collection (LIB-4)", "",
+         "The collection is the node above `entities`. *prefixes*: each prefix with the number of projects using "
+         "it in that collection.", "", "| collection | prefixes |", "|---|---|"]
+    for coll in sorted(ns, key=lambda c: -max(n for _, n in ns[c])):
+        L.append("| `%s` | %s |" % (coll, ", ".join("`%s` (%d)" % x for x in sorted(ns[coll], key=lambda x: -x[1]))))
+    rf = collections.defaultdict(dict)
+    for i in by_kind["entref"]:
+        a, st = fid[i][1].rsplit(" : ", 1)
+        rf[a][st] = cnt[i]
+    L += ["", "## References by entity id (LIB-5)", "",
+          "Attributes whose key ends in `EntityID` or `EntityIDs` (comma-separated), and `techniqueID`. *resolves*: "
+          "projects in which at least one value names an entity stored in the project (the library in "
+          "`score.dtn` or `scorelibrary.dtn`); *missing*: projects with a value naming an entity that is not "
+          "stored (usually a built-in Dorico entity); *missing (user id)*: a value naming a user-made entity that "
+          "is not stored (a dangling reference). A project can count in several columns.", "",
+          "| attribute | resolves | missing | missing (user id) |", "|---|---|---|---|"]
+    for a in sorted(rf, key=lambda a: -sum(rf[a].values())):
+        r = rf[a]
+        L.append("| `%s` | %s | %s | %s |" % (a, r.get("resolves", ""), r.get("missing", ""), r.get("missing (user id)", "")))
+    other = sorted(((fid[i][1], cnt[i]) for i in by_kind["entrefkey"]), key=lambda x: -x[1])
+    L += ["", "Other attributes whose values name entities stored in the project (single ids or comma-separated "
+          "lists; the key does not say so). Projects in which this happens:", "",
+          ", ".join("`%s` (%d)" % x for x in other) or "none"]
+    par = collections.defaultdict(list)
+    for i in by_kind["entparent"]:
+        coll, kind = fid[i][1].rsplit(" : ", 1)
+        par[coll].append((kind, cnt[i]))
+    L += ["", "## `parentEntityID` per collection (LIB-6)", "",
+          "*empty*: no parent. Otherwise the parent id (built-in ids only; `user` for user-made ones) and whether "
+          "the parent is stored in the project. Projects per value.", "", "| collection | parents |", "|---|---|"]
+    for coll in sorted(par, key=lambda c: -max(n for _, n in par[c])):
+        L.append("| `%s` | %s |" % (coll, ", ".join("`%s` (%d)" % x for x in sorted(par[coll], key=lambda x: -x[1])[:10])))
+    ru = collections.defaultdict(dict)
+    for i in by_kind["entrule"]:
+        name, st = fid[i][1].rsplit(" : ", 1)
+        ru[name][st] = cnt[i]
+    L += ["", "## Rules (LIB-7, LAY-9, PLAY-1)", "", "Projects in which the rule holds for every instance, and "
+          "projects with at least one exception.", "", "| rule | holds | broken |", "|---|---|---|"]
+    L += ["| %s | %s | %s |" % (n, ru[n].get("holds", 0), ru[n].get("broken", 0)) for n in sorted(ru)]
+    write("catalogue-entities.md", "Library entities and their ids", L)
 
     # history ------------------------------------------------------------------------------------------------
     fvl, named, changes = format_changes(fid, fv_feats, fv_count, fv_names, min_per_version)

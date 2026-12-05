@@ -686,6 +686,59 @@ def _(c):
     expect(d.name(d.root) == "kScoreLibrary", "library root is %s" % d.name(d.root))
 
 
+@check("LIB-7")
+def _(c):
+    n = rests = 0
+    for member in MEMBERS:
+        d = c.doc(member)
+        for x in d.walk():
+            if x[0] != "n":
+                continue
+            for key in ("compositeID", "compositeEntityID"):
+                v = d.get(x, key)
+                if v is not None:
+                    n += 1
+                    expect(v.startswith("comp."), "%s %r does not start with comp." % (key, v))
+            if d.name(x) == "RestDefinition":
+                eid, comp = d.get(x, "entityID"), d.get(x, "compositeID")
+                if eid and comp is not None and "." in eid:
+                    rests += 1
+                    expect(comp == "comp." + eid.split(".", 1)[1], "rest %s has compositeID %s" % (eid, comp))
+    if not n:
+        raise Skip("no composite ids")
+    return "%d composite ids, %d rest definitions" % (n, rests)
+
+
+@check("LAY-9")
+def _(c):
+    d = c.doc()
+    n = 0
+    for fc in d.find("frameChainDefinitions"):
+        ids = [d.get(x, "frameChainDefinitionID") for x in d.walk(fc)
+               if x[0] == "n" and d.get(x, "frameChainDefinitionID") is not None]
+        n += 1
+        expect(len(ids) == len(set(ids)), "repeated frameChainDefinitionID in one frameChainDefinitions")
+    if not n:
+        raise Skip("no frameChainDefinitions")
+    return "%d frameChainDefinitions" % n
+
+
+@check("PLAY-1")
+def _(c):
+    d = c.doc()
+    n = 0
+    for pr in d.find("pluginRackContents"):
+        lst = d.child(pr, "entries")
+        for i, e in enumerate(d.children(lst) if lst is not None else []):
+            s = d.get(e, "slotID")
+            if s is not None:
+                n += 1
+                expect(s == str(i), "slotID %s at position %d" % (s, i))
+    if not n:
+        raise Skip("no plugin rack entries")
+    return "%d slots" % n
+
+
 # ------------------------------------------------------------------------------------------- write experiments
 
 def rewrite(src, out, replace):
