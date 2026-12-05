@@ -530,7 +530,9 @@ voice stream; pitch and duration do not change.
 
 *Confirmed* (6.2.40, 4 December 2026): in a copy of F08, *Cross to Staff Below* on the bottom notes of the two
 piano chords changed exactly two records, `logicalStaveIDOverride` `-1 → 1` on those notes (`1` = the piano's
-lower staff); this is F09. The reverse experiment, `experiments/run.py --write --only NOTE-6` on F08 (sets the
+lower staff); this is F09. Crossing *all* notes of F09 (`Edit.SelectAll`, then `Edit.CrossStaffBelow`, 5 December
+2026) also made Dorico add two bar rests (`BarRestEventDefinition`) to an empty block of another stream; why was
+not examined. The reverse experiment, `experiments/run.py --write --only NOTE-6` on F08 (sets the
 E4 of the first chord to the lower staff with the reference writer), opened without log errors and the
 exported PDF shows that E4 on the lower staff while C4 and G4 stay on the upper staff.
 
@@ -1005,14 +1007,20 @@ the block's `events`), open in Dorico, and confirm the dynamic moves to the off-
 
 ## 16. Playback data (`PLAY`)
 
-### PLAY-1 · Plugin rack slots are numbered by position
-`Observed` · `fileVersion` 1.476–1.1456 (S1, S2 and corpus K) · fixture: F08, F09 · check `PLAY-1` · repro: yes
+### PLAY-1 · Plugin rack slots: `slotID` is the position, and a key
+`Observed` (position) / `Confirmed` (uniqueness) · `fileVersion` 1.476–1.1456 (S1, S2 and corpus K); experiments 6.2.40 · fixture: F08, F09 · check `PLAY-1` · repro: yes
 
 In `kScore/playModeData/pluginRackContents/entries`, each entry's `slotID` is its position in the list,
-counting from 0 (2077 projects; the others have no plugin rack entries). Whether Dorico accepts other numbers
-was not tested.
+counting from 0 (2077 projects; the others have no plugin rack entries).
 
-*Verify:* `python3 experiments/run.py --only PLAY-1 FILE`.
+*Confirmed* (6.2.40, 5 December 2026, `dorico-bridge discover experiment edit`, on F08 as Dorico saves it, which
+has two entries): `slotID`s changed to 5 and 7 opened without log errors and Dorico kept them when it saved.
+Both changed to 5: Dorico deleted the second entry when it saved, a HALion Sonic instance with all its
+programs, without an error. `slotID` identifies a rack entry: a writer must keep the values unique; they need not
+equal the position.
+
+*Verify:* `python3 experiments/run.py --only PLAY-1 FILE`; the experiments: `dorico-bridge discover experiment
+edit F08 EDIT.py` with `d.set(entry, "slotID", ...)` on the entries.
 
 ## 17. Catalogue (`CAT`)
 
@@ -1155,7 +1163,7 @@ of the default.
 | CHORD-4 | Observed | 6.2.40 | — | pending |
 | CHORD-5 | Confirmed | 6.2.40 | F08 | yes |
 | DYN-1 | Confirmed | 6.2.40 | — | pending |
-| PLAY-1 | Observed | fileVersion 1.476–1.1456 | F08, F09 | yes |
+| PLAY-1 | Observed / Confirmed | fileVersion 1.476–1.1456; experiments 6.2.40 | F08, F09 | yes |
 | CAT-1 | Observed | fileVersion 1.476–1.1456 | — | pending |
 | CAT-2 | Observed | fileVersion 1.476–1.1456 | — | pending |
 | CAT-3 | Observed | fileVersion 1.476–1.1456 | — | pending |
