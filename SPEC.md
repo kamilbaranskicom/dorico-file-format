@@ -36,6 +36,7 @@ counts as publicly reproduced when its check passes on a fixture in this reposit
 | **Write tests W** | About 30 edits of corpus-K files, written with the reference implementation, opened in Dorico Pro 6.2.31 / 6.2.40 on macOS, checked in `application.log` and in exported PDFs. November–December 2026. |
 | **Fixtures F** | Minimal projects made from scratch for this repository; see [`fixtures/README.md`](fixtures/README.md). |
 | **Survey S2** | `experiments/survey.py` on 40 projects downloaded from a public website offering free Dorico scores (classical works, 1–15 flows), 4 December 2026: last saved by Dorico 6.0.22–6.2.40, `fileVersion` 1.1392–1.1456, with S1 and corpus K as baseline. Read-only checks only. Not published. |
+| **Sweep C1** | dorico-bridge `discover sweep` on fixture F10, 7 December 2026, Dorico Pro 6.2.40, macOS: 244 editing commands (no parameters, no dialog), each run once through the Remote Control API on a fresh copy that Dorico had saved first; the saved file before and after the command compared record by record. 80 commands changed the file, 139 ran without changing it, 25 did not run in their context. Results: [dorico-bridge `docs/commands-6.2.md`](https://github.com/kamilbaranskicom/dorico-bridge/blob/main/docs/commands-6.2.md). |
 | **Survey S1** | `experiments/survey.py` on a private collection of 2 258 project files from many sources (macOS and Windows), 4 December 2026: 1 854 distinct projects, `fileVersion` 1.476 to 1.1456 (Dorico 1.x to 6.2.40), plus corpus K as baseline. Read-only checks only. Not published. Scanned again on 5 December 2026 (survey v5: library entity ids, LIB-4..LIB-7, LAY-9, PLAY-1; 2096 distinct projects with S2 and corpus K). |
 
 "Versions" below lists the `lastSavedVersion` values of the files a property was checked on. For write
@@ -313,6 +314,11 @@ contexts. The global setting produced two entries per chord symbol (`propertyOff
 chord symbols when the property was set (a global Erase background in a project with five chord-showing
 staves has five entries).
 
+*Observed (Sweep C1, 6.2.40):* some editing commands write their property locally to the layout they run in
+by default, with `{int: 0}, {int: -1}, {bool: false}` (layout 0, frame chain -1): accidental visibility,
+forced stem direction (`Edit.FlipItem`) and a forced centred beam; the stem direction entry also names the
+note's `blockInstanceID` instead of `-1`. Others write globally (`{int: -1}, {int: -1}`). See CMD-2.
+
 *Verify:* repeat on F08 with `dorico-bridge learn begin/end`, or `dorico-bridge live chords-erase-background
 global` and `... local "Double Bass"` on copies, then read the entries (`check TREE-3`).
 
@@ -483,7 +489,10 @@ were unchanged (6.2.40, 3 December 2026). For transposing instruments the stored
 
 The note name is stored as `kNoteSpelling` in the note's property table (`string: "F"`). Other note
 properties seen: `kNoteAccidentalVisibility(_v3)`, `kNoteheadSetOverride`, `kArticulationForce`,
-`kEventPlayingTechnique`, `kNoteForcedVoiceDirection`, `kNoteOrRestEndsVoice`.
+`kEventPlayingTechnique`, `kNoteForcedVoiceDirection`, `kNoteOrRestEndsVoice`. CMD-2 lists the note properties
+that editing commands write, with their values. Commands that change a pitch (`NoteEdit.PitchUp`, `...Down`,
+`...Chromatic`) or respell a note (`NoteEdit.RespellUsingNoteNameAbove`/`Below`) rewrite `kNoteSpelling` to the
+new letter; a chromatic step up from C writes pitch 61 with spelling `"D"` (D♭) (Sweep C1).
 
 ### NOTE-3 · Durations are sounding values; notation is computed
 `Confirmed` · write tests 6.2.40 · fixture: F02 · check `NOTE-3` (manual step) · repro: pending
@@ -702,6 +711,8 @@ is inserted. Reordering `Full score`'s `layoutPlayers/array` alone does not chan
 PDFs while `useCustomPlayerOrder` is `"false"`; reordering `scorePlayerGroup/playerIDs` (and updating each
 named group's `insertionIndex`) immediately reorders the staves in Dorico's exported Full Score PDF, with no
 errors in `application.log` (6.2.40).
+
+Moving players with Setup-mode commands, and player groups: CMD-6.
 
 *Verify:* run `experiments/run.py --write out --only PLY-5 fixtures/F08-chords.dorico`, open the written copy
 in Dorico, and check that the Full Score staves appear in reversed order (`Double Bass`, `Violin`, `Piano`)
@@ -1076,6 +1087,118 @@ of the default.
 
 ---
 
+## 18. What editing commands write (`CMD`)
+
+Each entry below comes from Sweep C1: one Dorico command, run once on a fresh copy of F10 with everything
+(or all notes) selected, and the records that differ between Dorico's own save before and after it. These are
+observations of single runs: what the command wrote in that context, not everything it can write. The full
+list, with the commands that changed nothing, is in dorico-bridge `docs/commands-6.2.md`.
+
+### CMD-1 · Running a command and saving
+`Observed` · 6.2.40 · fixture: F10 · check: Sweep C1 · repro: yes (`dorico-bridge discover sweep`)
+
+A command that Dorico runs (logged as `notifyPostCommandExecute`) but that changes nothing still leads to a
+save in which only `kScore/info/lastSavedDate` changes. A record-by-record comparison of two saves therefore
+shows exactly what a command wrote, once `info/lastSavedDate` and the playback state (`playModeData`, …) are
+left out. Checked again on 7 December 2026 for five commands that changed nothing in Sweep C1, without any
+filter: one changed record each, `lastSavedDate`.
+
+### CMD-2 · Note properties written by editing commands
+`Observed` · 6.2.40 · fixture: F10 · check: Sweep C1 · repro: yes
+
+Each command added one entry per selected note to `propertyTable/entries` (TREE-3). Scope: *global* =
+`layoutIDWithFrameChainID {int: -1}, {int: -1}`, *layout 0* = `{int: 0}, {int: -1}`, *none* = no `context`.
+
+| Command | `propertyType` | `value` | Scope |
+|---|---|---|---|
+| `Edit.ToggleHideStem` | `kNoteHideStem` | `string: "true"` | global |
+| `Edit.ToggleHideNotehead` | `kNoteHideNotehead` | `bool: true` | global |
+| `Edit.FlipItem` (stems) | `kNoteForcedVoiceDirection` | `string: "kForceStemsUp"` | layout 0, the note's `blockInstanceID` |
+| `Edit.StemForceCentredBeam` | `kNoteForcedCentreBeam` | `string: "true"` | layout 0 |
+| `Edit.BreakBeam`, `Edit.SplitBeam` | `kBeamNone` | `null: ` | global |
+| `Edit.HideAccidental` | `kNoteAccidentalVisibility` and `kNoteAccidentalVisibility_v3` | `"kHide"`, `"kHide"` | layout 0 |
+| `Edit.ShowAccidental`, `Edit.ToggleAccidentalVisibility` | the same two | `"kShow"`, `"kShow"` | layout 0 |
+| `Edit.ShowAccidentalInParentheses` | the same two | `"kParenthesise"`, `"kRoundBrackets"` | layout 0 |
+| `Edit.ShowAccidentalInBrackets` | the same two | `"kParenthesise"`, `"kSquareBrackets"` | layout 0 |
+| `Edit.ToggleRoundBracketsForNotehead` | `kNoteheadParenthesisStyle` | `string: "kCurve"` | global |
+| `Edit.ToggleSquareBracketsForNotehead` | `kNoteheadParenthesisStyle` | `string: "kBracket"` | global |
+| `Edit.SingleNoteTremoloOneStroke` … `FourStrokes` | `kNoteSingleStemTremolo` | `string: "list: {int: 1..4}, {bool: false}"` | global |
+| `Edit.SingleNoteTremoloZOnStem` | `kNoteSingleStemTremolo` | `string: "list: {int: 0}, {bool: true}"` | global |
+| `Edit.ToggleLaissezVibrerTie` | `kNoteEndHasLVTie` | `string: "true"` | none |
+| `Edit.ToggleSuppressPlayback` | `kEventMuted` | `string: "kAlways"` | none |
+| `Edit.AddVibratoBarScoop` | `kNoteGuitarVibratoBarScoop` | `string: "true"` | none |
+| `NoteEdit.IncreasePlayStartOffset` / `Decrease…` | `kEventPlayStartOffset` | `int: 25` / `int: -25` | none |
+| `NoteEdit.IncreasePlayEndOffset` / `Decrease…` | `kEventPlayEndOffset` | `int: 25` / `int: -25` | none |
+
+Accidental visibility is written twice: `kNoteAccidentalVisibility` has one value for both kinds of
+brackets, `kNoteAccidentalVisibility_v3` tells them apart (*Hypothesis:* the older property is kept for
+older Dorico versions). The global entries have `propertyOffset = "0:0:1:0"` and, where present,
+`assignedStaveType = kNormal`.
+
+### CMD-3 · Events that editing commands create
+`Observed` · 6.2.40 · fixture: F10 · check: Sweep C1 · repro: yes
+
+| Command | Record (in a time-base or staff stream) | Fields worth noting |
+|---|---|---|
+| `Edit.CreateSystemBreak`, `Edit.CreateFrameBreak` | `BreakEventDefinition` | `breakType` `kSystemBreak` / `kFrameBreak`, `layoutIDWithFrameChainID {int: 0}, {int: 0}` (BRK-1) |
+| `Page.LockLayout` (Engrave mode) | `BreakEventDefinition` (`kFrameBreak`) | `propertyTable` entries `kWaitForFrameBreak` and `kWaitForSystemBreak`, value `null: `, scope layout 0 |
+| `Edit.CreateStartCutaway`, `Edit.CreateEndCutaway`, `Edit.CreateManualCutaway` | `CutawayEventDefinition` | `changeType` `kStart` / `kEnd`, `layoutID`, property `kCutawayAppliesToAllStavesInInstrument` |
+| `Edit.CreateCoordinationLine` | `CoordinationLineEventDefinition` | `bottomStaveID`, `duration = 0` |
+| `Edit.RemoveStaff` | `StaveCountChangeEventDefinition` | `staveCount = 0`, `stavesToHide` (staff ids, e.g. `3,4`) |
+| `Edit.RestoreUnison` | `DivisiEventDefinition` | `duration = 0` |
+| `Edit.MakeNewRepeatEndingLine` | `BarDivisionEventDefinition` (`barDivisionElementID = 1`) | properties `kRepeatEndingLineNumSegments` (`int: 2`), `kRepeatEndingLineSegmentDuration`, `kTimeSignatureHide` |
+
+Each new event raised `kScore/idGenerators/event` by one (TREE-4).
+
+### CMD-4 · Font styles are added when they are first needed
+`Observed` · 6.2.40 · fixture: F10 · check: Sweep C1 · repro: yes
+
+A new project's `scorelibrary.dtn` does not hold a font style for every kind of item. The first coordination
+line added `FontStyleEntityDefinition[entityID=font.verticalline]`, and the first repeat ending added
+`font.repeatendings`, both with `fontname = Academico`, `italic = false`, `colour = kDefault` and
+`inheritanceMask = 0x183` (LIB-6). A tool that writes such an item directly should add the style too, or
+check that Dorico adds it on opening (not tested).
+
+### CMD-5 · Layout options toggled by commands
+`Observed` · 6.2.40 · fixture: F10 · check: Sweep C1 · repro: yes
+
+Commands that toggle a layout option change one value under `kScore/layouts/layout/layoutOptions` (LAY-3):
+`Edit.ToggleBarConsolidation` sets `barConsolidationBehaviour` from `kNeverConsolidate` to
+`kConsolidateEmptyBarsIntoMultiRests` and `showMultiRests` to `true`; `Edit.ToggleLayoutCondensing` sets
+`condensingLayoutOptions/enableCondensing` to `true`; `Edit.ToggleLayoutTransposition` sets `transpositionType`
+from `kScoreInC` to `kTransposingScore`. `Project.Layout.New` adds a layout and raises
+`kScore/idGenerators/layout` by one (TREE-4).
+
+### CMD-6 · Player order and groups
+`Observed` · 6.2.40 · fixture: F10 · check: Sweep C1 · repro: yes
+
+Moving a player in Setup mode (`Setup.MoveDown`, `Setup.MoveToBottom`) rewrites
+`scorePlayerGroup[groupID=-1]/playerIDs` (PLY-5) and removes `kScore/instrumentScoreOrderEntityID`: a custom
+order replaces the score order. `Project.SetInstrumentScoreOrder` without parameters also removes it.
+`Project.PlayerGroup.New`, run with nothing selected in Write mode, added a `scorePlayerGroup` (`groupID` from
+`idGenerators/playerGroups`, `name = Group 1`, `insertionIndex = 0`) holding the first player (id 0), and
+removed that id from the group with id -1.
+
+### CMD-7 · Voices, staves and durations
+`Observed` · 6.2.40 · fixture: F10 · check: Sweep C1 · repro: yes
+
+- `Edit.ChangeVoice` (no parameters) moves the selected notes into new voices: new blocks and block instances
+  in new streams (`blockInstanceID` 1018…), the notes removed from their old blocks (TIME-3, TIME-4).
+- `Edit.ChangeVoiceDirection` toggles `voiceStreamInfo/voiceDirection` between `kPreferStemsUp` and
+  `kPreferStemsDown` for the voices of the selection.
+- `Edit.ChangeVoiceToUpstem1`, `…Downstem1`, `…UpstemSlash1` and the other `ChangeVoiceTo…` commands ran (in
+  2–4 ms) and changed nothing in the selected notes, with everything or all notes selected.
+- `Edit.CrossStaffBelow` sets `logicalStaveIDOverride` (NOTE-6) on the notes that have a staff below in the
+  same instrument (the piano), and on no other notes.
+- `EventEdit.MoveToStaveAbove`/`Below` and `CopyToStave…` add entries to the flow's
+  `automationStreamTable/entries` with `automationTarget = kIRV:<instrumentID>:-1` (*Hypothesis:* one automation
+  stream per instrument that receives notes).
+- Durations and positions that are not whole quarter notes are written as fractions:
+  `EventEdit.DurationLengthenByGrid` writes `duration = 5/2`, `EventEdit.MoveRight` `position = 1/2`
+  (TIME-1). Lengthening notes (`DurationDouble`, `DurationLengthen`) removes the notes they now cover.
+- `EventEdit.ClearPlayedPitchesOfChordSymbol` empties `chordSymbolData/playedPrimaryPitches` (a list of
+  pitches stored as `numerator` and `denominator`) (CHORD-1).
+
 ## Property index
 
 | ID | Status | Versions | Fixture | Repro |
@@ -1167,6 +1290,13 @@ of the default.
 | CAT-1 | Observed | fileVersion 1.476–1.1456 | — | pending |
 | CAT-2 | Observed | fileVersion 1.476–1.1456 | — | pending |
 | CAT-3 | Observed | fileVersion 1.476–1.1456 | — | pending |
+| CMD-1 | Observed | 6.2.40 | F10 | yes |
+| CMD-2 | Observed | 6.2.40 | F10 | yes |
+| CMD-3 | Observed | 6.2.40 | F10 | yes |
+| CMD-4 | Observed | 6.2.40 | F10 | yes |
+| CMD-5 | Observed | 6.2.40 | F10 | yes |
+| CMD-6 | Observed | 6.2.40 | F10 | yes |
+| CMD-7 | Observed / Hypothesis | 6.2.40 | F10 | yes |
 
 ## Open questions
 
@@ -1176,6 +1306,8 @@ of the default.
 - Payloads of dynamics, slurs, slash regions, chord symbols, key signatures, tempo.
 - Several flows; several block instances per stream (TIME-3).
 - Whether writing every kind of layout option directly is safe.
+- What the editing commands that changed nothing in Sweep C1 need (another selection, mode, an item of their
+  kind in the fixture, or parameters), and what `NoteInput` commands write: they are not in the sweep yet.
 
 New findings go in as new IDs with status Hypothesis until an experiment confirms them. See
 [CONTRIBUTING.md](CONTRIBUTING.md).
