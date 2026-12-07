@@ -1,0 +1,13 @@
+{
+ "comment": "Commands sent through Dorico's Remote Control API after the builder (Write mode, Dorico active), one per step; {press, window} presses a button in a dialog (default options). Chord symbols are generated from all the instruments, as F08 does from the piano.",
+ "steps": [
+  "Window.SwitchMode?WindowMode=kWriteMode",
+  "Edit.SelectAll",
+  "Edit.GenerateChordSymbolsFromSelection",
+  {
+   "press": "OK",
+   "window": "Generate Chord Symbols From Selection"
+  },
+  "Edit.SelectNone"
+ ]
+}

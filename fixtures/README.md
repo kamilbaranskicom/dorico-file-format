@@ -86,6 +86,22 @@ Result: in the piano, C4 (bar 1) and G3 (bar 2) are drawn on the lower staff; th
 staff.
 Properties: NOTE-6.
 
+### F10-ensemble.dorico
+Builder: [`build/F10-ensemble.lua`](build/F10-ensemble.lua) (Hub: Empty, 4/4, 4 bars), then
+[`build/F10-ensemble.steps.json`](build/F10-ensemble.steps.json) (chord symbols generated from all the
+instruments, as for F08).
+Players: **Flute**, **Violin**, **Soprano**, **Piano**, **Double Bass**. Time signature 4/4, four bars.
+- Flute: C5 q, D5 e, E5 e, F♯5 q, G5 q | A5 h, B♭5 q, C6 q | C6 B5 A5 G5 F5 E5 D5 C5 (e) | C5 w.
+- Violin: G4 h, A4 h | B4 q, C5 q, D5 h | E5 w | G4 h (then a rest).
+- Soprano: C5 q, D5 q, E5 h | F5 w | E5 q, D5 q, C5 h | C5 w.
+- Piano (upper staff): C4-E4-G4 h, F4-A4-C5 h | G3-B3-D4-F4 w | A3-C4-E4 h, D4-F4-A4 h | C4-E4-G4 w.
+- Double bass (concert pitch): C2 h, F2 h | G2 w | A2 h, D2 h | C2 w.
+
+Something for most editing commands to act on: several staves and instruments, single notes of several
+durations, accidentals, chords, an eighth-note run. It is the fixture of dorico-bridge's command sweep
+(`discover sweep`), which records what each Dorico command changes in the file.
+Properties: none yet (experiments).
+
 ## Derived files
 
 `experiments/run.py --write OUTDIR fixtures/*.dorico` produces edited copies of the fixtures for the
