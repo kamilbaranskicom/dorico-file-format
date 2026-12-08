@@ -1198,6 +1198,15 @@ removed that id from the group with id -1.
   (TIME-1). Lengthening notes (`DurationDouble`, `DurationLengthen`) removes the notes they now cover.
 - `EventEdit.ClearPlayedPitchesOfChordSymbol` empties `chordSymbolData/playedPrimaryPitches` (a list of
   pitches stored as `numerator` and `denominator`) (CHORD-1).
+- With everything selected (not with only the notes), `Edit.CrossStaffAbove` writes four explicit
+  `BarRestEventDefinition` records (`duration = 4`, one per bar) in the piano's second voice
+  stream, the voice of its empty lower staff. Each has the property `kEventLogicalStaveIDOverride = int: 3`,
+  which moves the rests to the upper staff (the rest counterpart of NOTE-6). `Edit.CrossStaffReset` writes
+  the same four bar rests with an empty property table. So implicit rests become records when a command acts
+  on them. (Checked on fresh copies, 8 December 2026.)
+- `Edit.RemoveRests` with everything selected wrote one property, `kNoteOrRestEndsVoice = string:
+  "kEndImmediately"` (NOTE-2), on the violin's last note (a half note followed by a rest in the last bar): the
+  voice ends after the note and the rest is no longer shown. It wrote no rest record and removed none.
 
 ## Property index
 
@@ -1306,6 +1315,9 @@ removed that id from the group with id -1.
 - Payloads of dynamics, slurs, slash regions, chord symbols, key signatures, tempo.
 - Several flows; several block instances per stream (TIME-3).
 - Whether writing every kind of layout option directly is safe.
+- Commands that act on dynamics (grouping, linking, intensity) changed the dynamic group records
+  (`DynamicGroupEventDefinition`, `elementTables/DynamicGroupElementTableDefinition`) in a second sweep, whose
+  results are being repeated because its contexts were not always applied; to be described after the repeat.
 - What the editing commands that changed nothing in Sweep C1 need (another selection, mode, an item of their
   kind in the fixture, or parameters), and what `NoteInput` commands write: they are not in the sweep yet.
 
