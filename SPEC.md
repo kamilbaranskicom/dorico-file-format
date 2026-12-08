@@ -641,7 +641,7 @@ Setting *Wait for next system break* adds an entry to `propertyTable/entries`: `
 phrases on a single system in Dorico's exported PDFs, with no errors in `application.log`.
 
 ### KEY-1 · Key signatures (`TonalityDivision`)
-`Observed` · `fileVersion` 1.476–1.1456 (S1, S2 and corpus) · fixture: F10 · check `KEY-1` · repro: yes
+`Observed` · `fileVersion` 1.476–1.1456 (S1, S2 and corpus) · fixture: F02, F08, F09, F10 (the default key only) · check `KEY-1` · repro: pending
 
 A key signature is stored as a `TonalityDivisionEventDefinition` (`position`, `tonalityDivisionElementID`)
 in `kGlobalTimebaseStream` (or in `kInstrumentStaveStream` for local instrument key signatures), pointing to a
@@ -659,8 +659,10 @@ Its `tonalityDivisionData/keySignature` holds `root` (`tonalityType`: `kKeySigMa
 Tempo changes live in `kGlobalTimebaseStream`:
 - `ImmediateTempoChangeEventDefinition` (`position`, `duration = 0`) has a `data` node with `type` (`kAbsolute`,
   `kRelative`, `kReset`, `kEquation`), `presetID`, `text`, and (when `absoluteTempo` is present) `tempoValue`
-  (microseconds per beat: `BPM ≈ 60 000 000 / tempoValue`) and `beatUnits` (`steamVariantList:list: {list: {int: unit}, {int: dots}}`,
-  where `unit` values observed include `7` = eighth, `8` = quarter, `9` = half, `10` = whole).
+  and `beatUnits` (`steamVariantList:list: {list: {int: unit}, {int: dots}}`).
+- *Hypothesis:* `tempoValue` is microseconds per beat (`BPM ≈ 60 000 000 / tempoValue`): the values in 25 real
+  projects (300 000–810 810, all with `unit` 8) give 74–200 BPM. Only `unit` 8 has been seen there; reading it as
+  a quarter note, and the meaning of other values, needs a file with a known tempo in another beat unit.
 - `GradualTempoChangeEventDefinition` (`position`, `duration` > 0) has `data` with `presetID`, `text`, and
   `finalTempoPercent`.
 
@@ -1072,9 +1074,12 @@ the block's `events`), open in Dorico, and confirm the dynamic moves to the off-
 `DynamicGroupEventDefinition` records appear in both `kInstrumentStaveStream` and `kVoiceStream` blocks.
 Each referenced `DynamicGroupElementDefinition` holds a `subElements` list containing:
 - `ImmediateChangeDynamicDefinition`: `position` (relative to the group), `intensity`
-  (`steamVariantList:list: {int: base}, {optional int}, {bool: mezzo}, {optional int: count}` where `0` = `p`,
-  `1` = `f`, `mezzo = true` gives `mp`/`mf`, and `count` gives repetitions `p`/`pp`/`ppp` or `f`/`ff`/`fff`),
+  (`steamVariantList:list: {int: family}, {optional int}, {bool: mezzo}, {optional int: count}` where family `0` =
+  forte and `1` = piano; `mezzo = true` gives `mf`/`mp`, and `count` gives `f`/`ff`/`fff` or `p`/`pp`/`ppp`),
   `intensityModifier`, `commonDef/subito`, and optional `propertyTable` overrides such as `kDynamicCustomTextAfter`.
+  The family is confirmed by commands in Dorico 6.2.40: `NoteInput.CreateDynamic?Definition=mf` wrote
+  `{int: 0}, {}, {bool: true}, {}`, and `EventEdit.DynamicIntensityIncrease` changed it to
+  `{int: 0}, {}, {bool: false}, {int: 1}` (f). The second value has not been seen set.
 - `GradualChangeDynamicDefinition`: `position`, `duration`, `type` (`kCrescOrDim`, `kMessaDiVoce`), `direction`
   (`kGradualDynamicUp` / `kGradualDynamicDown`), `hasNiente`, `showsPocoAPoco`, `hasFlaredEnd`, and `commonDef/subito`.
 
@@ -1378,8 +1383,8 @@ to a `SlurElementDefinition`.
 | DYN-2 | Observed | fileVersion 1.476–1.1456 | — | pending |
 | SLUR-1 | Observed | fileVersion 1.476–1.1456 | — | pending |
 | ART-1 | Observed | fileVersion 1.476–1.1456 | — | pending |
-| KEY-1 | Observed | fileVersion 1.476–1.1456 | F10 | yes |
-| TEMPO-1 | Observed | fileVersion 1.476–1.1456 | — | pending |
+| KEY-1 | Observed | fileVersion 1.476–1.1456 | F02, F08, F09, F10 | pending |
+| TEMPO-1 | Observed / Hypothesis | fileVersion 1.476–1.1456 | — | pending |
 | CLEF-1 | Observed | fileVersion 1.476–1.1456 | — | pending |
 | PLAY-1 | Observed / Confirmed | fileVersion 1.476–1.1456; experiments 6.2.40 | F08, F09 | yes |
 | CAT-1 | Observed | fileVersion 1.476–1.1456 | — | pending |
