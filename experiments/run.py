@@ -578,6 +578,107 @@ def _(c):
     return "%d dynamic events -> %d elements" % (len(evs), len(els))
 
 
+@check("DYN-2")
+def _(c):
+    d = c.doc()
+    els = d.find("DynamicGroupElementDefinition")
+    if not els:
+        raise Skip("no DynamicGroupElementDefinition in this file")
+    imm = grad = 0
+    for el in els:
+        subs = d.child(el, "subElements")
+        expect(subs is not None, "DynamicGroupElementDefinition without subElements")
+        for sub in d.children(subs):
+            nm = d.name(sub)
+            if nm == "ImmediateChangeDynamicDefinition":
+                expect(d.get(sub, "intensity") is not None, "ImmediateChangeDynamicDefinition without intensity")
+                imm += 1
+            elif nm == "GradualChangeDynamicDefinition":
+                expect(d.get(sub, "direction") is not None, "GradualChangeDynamicDefinition without direction")
+                grad += 1
+    return "%d elements (%d immediate, %d gradual)" % (len(els), imm, grad)
+
+
+@check("SLUR-1")
+def _(c):
+    d = c.doc()
+    evs = d.find("SlurEventDefinition")
+    if not evs:
+        raise Skip("no SlurEventDefinition in this file")
+    els = {d.get(x, "elementID") for x in d.find("SlurElementDefinition")}
+    missing = [d.get(e, "slurElementID") for e in evs if d.get(e, "slurElementID") not in els]
+    expect(not missing, "dangling slurElementIDs: %s" % missing[:10])
+    return "%d slur events -> %d elements" % (len(evs), len(els))
+
+
+@check("ART-1")
+def _(c):
+    d = c.doc()
+    props = {"kArticulationDuration", "kArticulationForce",
+             "kNoteOutwardJazzArticulationType", "kNoteInwardJazzArticulationType"}
+    cnt = 0
+    for e in d.find("NoteEventDefinition"):
+        pt = d.child(e, "propertyTable")
+        for en in d.children(d.child(pt, "entries")) if pt is not None else []:
+            if d.get(en, "propertyType") in props:
+                v = d.get(en, "value") or ""
+                expect(v.startswith('string: "k'), "unexpected articulation value %r" % v)
+                cnt += 1
+    if not cnt:
+        raise Skip("no note articulation overrides in this file")
+    return "%d articulation overrides" % cnt
+
+
+@check("KEY-1")
+def _(c):
+    d = c.doc()
+    evs = d.find("TonalityDivisionEventDefinition")
+    if not evs:
+        raise Skip("no TonalityDivisionEventDefinition in this file")
+    els = {}
+    for el in d.find("TonalityDivisionElementDefinition"):
+        els[d.get(el, "elementID")] = el
+    missing = []
+    for e in evs:
+        tid = d.get(e, "tonalityDivisionElementID")
+        if tid not in els:
+            missing.append(tid)
+        else:
+            ks = d.child(d.child(els[tid], "tonalityDivisionData"), "keySignature")
+            expect(ks is not None and d.child(ks, "root") is not None, "malformed keySignature in element %s" % tid)
+    expect(not missing, "dangling tonalityDivisionElementIDs: %s" % missing[:10])
+    return "%d key events -> %d elements" % (len(evs), len(els))
+
+
+@check("TEMPO-1")
+def _(c):
+    d = c.doc()
+    imm = d.find("ImmediateTempoChangeEventDefinition")
+    grad = d.find("GradualTempoChangeEventDefinition")
+    if not imm and not grad:
+        raise Skip("no tempo change events in this file")
+    for e in imm:
+        dt = d.child(e, "data")
+        expect(dt is not None and d.get(dt, "type") is not None, "ImmediateTempoChange without data/type")
+    for e in grad:
+        dt = d.child(e, "data")
+        expect(dt is not None and d.get(dt, "finalTempoPercent") is not None, "GradualTempoChange without finalTempoPercent")
+    return "%d immediate, %d gradual tempo events" % (len(imm), len(grad))
+
+
+@check("CLEF-1")
+def _(c):
+    d = c.doc()
+    evs = d.find("ClefEventDefinition")
+    if not evs:
+        raise Skip("no ClefEventDefinition in this file")
+    for e in evs:
+        eids = d.child(e, "entityIDs")
+        expect(eids is not None and d.get(eids, "idForTransposingLayouts") is not None,
+               "ClefEventDefinition without idForTransposingLayouts")
+    return "%d clef events" % len(evs)
+
+
 @check("TREE-3")
 def _(c):
     d = c.doc()

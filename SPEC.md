@@ -471,7 +471,7 @@ needs this has not been tested.
 
 ---
 
-## 6. Notes, rests and tuplets (`NOTE`)
+## 6. Notes, rests, tuplets and articulations (`NOTE`, `ART`)
 
 ### NOTE-1 · Pitch is a MIDI note number at concert pitch
 `Confirmed` (MIDI semitones) / `Observed` (concert pitch) · 6.2.40 · fixture: F02, F03 · check `NOTE-1` · repro: pending
@@ -554,6 +554,20 @@ staff of another instrument of the same work (one note in a piano duet).
 another staff; `reference/dtndiff.py fixtures/F08-chords.dorico fixtures/F09-cross-staff.dorico` shows the two
 overrides.
 
+### ART-1 · Note articulations as property overrides
+`Observed` · `fileVersion` 1.476–1.1456 (S1, S2 and corpus) · fixture: — · check `ART-1` · repro: pending
+
+Articulations on a note are stored as `entry` records inside `NoteEventDefinition/propertyTable/entries`
+(TREE-3):
+- Duration articulations: `propertyType = "kArticulationDuration"` (`value = string: "kStaccato"`, `"kTenuto"`,
+  `"kStaccatissimo"`, `"kStaccatoTenuto"`).
+- Force articulations: `propertyType = "kArticulationForce"` (`value = string: "kAccent"`, `"kMarcato"`).
+- Jazz articulations: `propertyType = "kNoteOutwardJazzArticulationType"` (`"kFallBend"`, `"kFallSmooth"`,
+  `"kDoitBend"`, `"kDoitSmooth"`) and `kNoteInwardJazzArticulationType` (`"kScoop"`, `"kLift"`, `"kPlopSmooth"`).
+
+*Verify:* `python3 experiments/run.py --only ART-1 FILE` checks that every articulation `entry` on
+`NoteEventDefinition` has a `string: "k..."` value.
+
 ---
 
 ## 7. Lyrics (`LYR`)
@@ -588,7 +602,7 @@ An underscore in the text (`z_sma`) is drawn as an elision slur.
 
 ---
 
-## 8. Time-base events (`BAR`, `MARK`, `BRK`)
+## 8. Time-base events and staff signatures (`BAR`, `MARK`, `BRK`, `KEY`, `TEMPO`, `CLEF`)
 
 ### BAR-1 · Bar divisions pair an event with an element
 `Confirmed` · write tests 6.2.31 · fixture: F05 · check `BAR-1` · repro: pending
@@ -625,6 +639,42 @@ Setting *Wait for next system break* adds an entry to `propertyTable/entries`: `
 `blockInstanceID = "-1"` and `propertyOffset = ""`. *Verified (6.2.40):* writing a `kSystemBreak` with
 `kWaitForSystemBreak` followed by a closing `kSystemBreak` or `kFrameBreak` kept irregular 5- and 6-bar
 phrases on a single system in Dorico's exported PDFs, with no errors in `application.log`.
+
+### KEY-1 · Key signatures (`TonalityDivision`)
+`Observed` · `fileVersion` 1.476–1.1456 (S1, S2 and corpus) · fixture: F10 · check `KEY-1` · repro: yes
+
+A key signature is stored as a `TonalityDivisionEventDefinition` (`position`, `tonalityDivisionElementID`)
+in `kGlobalTimebaseStream` (or in `kInstrumentStaveStream` for local instrument key signatures), pointing to a
+`TonalityDivisionElementDefinition` (`elementID`) in `flow/elementTables/…/TonalityDivisionElementTableDefinition/array`.
+Its `tonalityDivisionData/keySignature` holds `root` (`tonalityType`: `kKeySigMajor`, `kKeySigMinor`,
+`kKeySigCustom`, `kKeySigAtonal`; inner `root` with `noteName` and `accidentalID`) and `accidentals` (list of
+`accidental/noteNameAndAccidental` entries or empty).
+
+*Verify:* `python3 experiments/run.py --only KEY-1 FILE` resolves every `tonalityDivisionElementID` to a
+`TonalityDivisionElementDefinition` with `tonalityDivisionData/keySignature/root`.
+
+### TEMPO-1 · Immediate and gradual tempo events
+`Observed` · `fileVersion` 1.476–1.1456 (S1, S2 and corpus) · fixture: — · check `TEMPO-1` · repro: pending
+
+Tempo changes live in `kGlobalTimebaseStream`:
+- `ImmediateTempoChangeEventDefinition` (`position`, `duration = 0`) has a `data` node with `type` (`kAbsolute`,
+  `kRelative`, `kReset`, `kEquation`), `presetID`, `text`, and (when `absoluteTempo` is present) `tempoValue`
+  (microseconds per beat: `BPM ≈ 60 000 000 / tempoValue`) and `beatUnits` (`steamVariantList:list: {list: {int: unit}, {int: dots}}`,
+  where `unit` values observed include `7` = eighth, `8` = quarter, `9` = half, `10` = whole).
+- `GradualTempoChangeEventDefinition` (`position`, `duration` > 0) has `data` with `presetID`, `text`, and
+  `finalTempoPercent`.
+
+*Verify:* `python3 experiments/run.py --only TEMPO-1 FILE` checks `data` fields on tempo events.
+
+### CLEF-1 · Clef changes in staff streams
+`Observed` · `fileVersion` 1.476–1.1456 (S1, S2 and corpus) · fixture: — · check `CLEF-1` · repro: pending
+
+Clefs live as `ClefEventDefinition` records (`position`, `forceAfterGraceNotes`) in `kInstrumentStaveStream`
+blocks, with an `entityIDs` child holding `idForTransposingLayouts` (for example `clef.treble`, `clef.bass`,
+`clef.alto`) and optionally `idForNonTransposingLayouts`.
+
+*Verify:* `python3 experiments/run.py --only CLEF-1 FILE` checks `entityIDs/idForTransposingLayouts` on every
+`ClefEventDefinition`.
 
 ---
 
@@ -1016,6 +1066,21 @@ no errors in `application.log`.
 *Verify:* shift a `DynamicGroupEventDefinition`'s `position` by `+1/2` in a score with dynamics (re-sorting
 the block's `events`), open in Dorico, and confirm the dynamic moves to the off-beat in the exported PDF.
 
+### DYN-2 · Dynamic group element payloads (`Immediate` and `Gradual`)
+`Observed` · `fileVersion` 1.476–1.1456 (S1, S2 and corpus) · fixture: — · check `DYN-2` · repro: pending
+
+`DynamicGroupEventDefinition` records appear in both `kInstrumentStaveStream` and `kVoiceStream` blocks.
+Each referenced `DynamicGroupElementDefinition` holds a `subElements` list containing:
+- `ImmediateChangeDynamicDefinition`: `position` (relative to the group), `intensity`
+  (`steamVariantList:list: {int: base}, {optional int}, {bool: mezzo}, {optional int: count}` where `0` = `p`,
+  `1` = `f`, `mezzo = true` gives `mp`/`mf`, and `count` gives repetitions `p`/`pp`/`ppp` or `f`/`ff`/`fff`),
+  `intensityModifier`, `commonDef/subito`, and optional `propertyTable` overrides such as `kDynamicCustomTextAfter`.
+- `GradualChangeDynamicDefinition`: `position`, `duration`, `type` (`kCrescOrDim`, `kMessaDiVoce`), `direction`
+  (`kGradualDynamicUp` / `kGradualDynamicDown`), `hasNiente`, `showsPocoAPoco`, `hasFlaredEnd`, and `commonDef/subito`.
+
+*Verify:* `python3 experiments/run.py --only DYN-2 FILE` inspects `subElements` of every
+`DynamicGroupElementDefinition`.
+
 ## 16. Playback data (`PLAY`)
 
 ### PLAY-1 · Plugin rack slots: `slotID` is the position, and a key
@@ -1208,6 +1273,21 @@ removed that id from the group with id -1.
   "kEndImmediately"` (NOTE-2), on the violin's last note (a half note followed by a rest in the last bar): the
   voice ends after the note and the rest is no longer shown. It wrote no rest record and removed none.
 
+---
+
+## 19. Slurs (`SLUR`)
+
+### SLUR-1 · Slur events in voice streams
+`Observed` · `fileVersion` 1.476–1.1456 (S1, S2 and corpus) · fixture: — · check `SLUR-1` · repro: pending
+
+Slurs are stored as `SlurEventDefinition` records (`position`, `duration`, `slurElementID`) inside `kVoiceStream`
+blocks, pointing to a `SlurElementDefinition` (`elementID`, `referencingEventIDs`) in
+`flow/elementTables/…/SlurElementTableDefinition/array`. Styling overrides (such as `kSlurCurvatureStyle`,
+`kSlurLineType`, `kSlurStartTieChainPosition`, `kSlurEndTieChainPosition`) live in the element's `propertyTable`.
+
+*Verify:* `python3 experiments/run.py --only SLUR-1 FILE` resolves every `slurElementID` in `SlurEventDefinition`
+to a `SlurElementDefinition`.
+
 ## Property index
 
 | ID | Status | Versions | Fixture | Repro |
@@ -1295,6 +1375,12 @@ removed that id from the group with id -1.
 | CHORD-4 | Observed | 6.2.40 | — | pending |
 | CHORD-5 | Confirmed | 6.2.40 | F08 | yes |
 | DYN-1 | Confirmed | 6.2.40 | — | pending |
+| DYN-2 | Observed | fileVersion 1.476–1.1456 | — | pending |
+| SLUR-1 | Observed | fileVersion 1.476–1.1456 | — | pending |
+| ART-1 | Observed | fileVersion 1.476–1.1456 | — | pending |
+| KEY-1 | Observed | fileVersion 1.476–1.1456 | F10 | yes |
+| TEMPO-1 | Observed | fileVersion 1.476–1.1456 | — | pending |
+| CLEF-1 | Observed | fileVersion 1.476–1.1456 | — | pending |
 | PLAY-1 | Observed / Confirmed | fileVersion 1.476–1.1456; experiments 6.2.40 | F08, F09 | yes |
 | CAT-1 | Observed | fileVersion 1.476–1.1456 | — | pending |
 | CAT-2 | Observed | fileVersion 1.476–1.1456 | — | pending |
