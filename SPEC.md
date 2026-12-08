@@ -610,8 +610,9 @@ An underscore in the text (`z_sma`) is drawn as an elision slur.
 `BarDivisionEventDefinition` (`position`, `barDivisionElementID`) points at a
 `BarDivisionElementDefinition` (`elementID`, `referencingEventIDs`) in the BarDivision element table. Its
 `barDivisionData` holds `timeSignature/…` (numerator, denominator) and `barlineChangeIfAny/type`
-(`kDouble`, `kThick`, …). `propertyTable` may hide the time signature (`kTimeSignatureHide`). A barline
-was added by cloning an element and an event and linking them both ways.
+(`kNormal`, `kDouble`, `kFinal`, `kStartRepeat`, `kEndRepeat`, `kEndAndStartRepeat`, `kDashed`, `kTriple`, …).
+`propertyTable` may hide the time signature (`kTimeSignatureHide`). A barline was added by cloning an element
+and an event and linking them both ways.
 
 ### BAR-2 · Bar-number changes
 `Confirmed` (reading) · 6.2.31/6.2.40 · fixture: F05 · check `BAR-2` · repro: pending
@@ -677,6 +678,50 @@ blocks, with an `entityIDs` child holding `idForTransposingLayouts` (for example
 
 *Verify:* `python3 experiments/run.py --only CLEF-1 FILE` checks `entityIDs/idForTransposingLayouts` on every
 `ClefEventDefinition`.
+
+### REP-1 · Repeat markers and repeat endings
+`Observed` · `fileVersion` 1.476–1.1456 (corpus) · fixture: — · check `REP-1` · repro: pending
+
+Form jumps and volta brackets live in `kGlobalTimebaseStream`:
+- `RepeatMarkerEventDefinition` (`position`, `duration = 0`) carries either a section marker attribute
+  `sectionType` (`kFine`, `kCoda`, `kSegno`) or a `jumpTypeAndQualification` child (`jumpType`: `kDalSegno`,
+  `kDaCapo`, `kToCoda`, …; `jumpQualification`: `kEndOfFlow`, …).
+- `RepeatEndingLineEventDefinition` (`position`, `duration`) marks a first/second-ending bracket span in
+  quarter notes; repeat barlines (`kStartRepeat`, `kEndRepeat`, `kEndAndStartRepeat`) live in `BAR-1`.
+
+*Verify:* `python3 experiments/run.py --only REP-1 FILE` checks `sectionType` or `jumpTypeAndQualification` on
+`RepeatMarkerEventDefinition` and positive durations on `RepeatEndingLineEventDefinition`.
+
+### PAUSE-1 · Fermatas, breath marks and caesuras (`PauseEventDefinition`)
+`Observed` · `fileVersion` 1.476–1.1456 (corpus) · fixture: — · check `PAUSE-1` · repro: pending
+
+`PauseEventDefinition` appears in `kGlobalTimebaseStream` (system-wide fermatas and caesuras) and in
+`kInstrumentStaveStream` (staff-level breath marks). Its `pauseData` child holds `pauseType` (`kFermata`,
+`kBreathMark`, `kCaesura`) together with subtype attributes such as `fermataDuration` (`kNormal`, `kLong`,
+`kShort`, `kLongHenze`, `kVeryLong`), `breathMarkAppearance` (`kComma`, `kUpBow`, `kTick`), or
+`caesuraAppearance` (`kNormal`, …).
+
+*Verify:* `python3 experiments/run.py --only PAUSE-1 FILE` checks `pauseData/pauseType` on every
+`PauseEventDefinition`.
+
+### OTT-1 · Octave lines (`OttavaLineEventDefinition`)
+`Observed` · `fileVersion` 1.476–1.1456 (corpus) · fixture: — · check `OTT-1` · repro: pending
+
+`OttavaLineEventDefinition` (`position`, `duration`, `entityID`, `logicalStaveIDOverride`) lives in
+`kInstrumentStaveStream` blocks. Observed `entityID` values are `line.ottava.up.8`, `line.ottava.down.8`,
+`line.ottava.up.15`, and `line.ottava.down.15`. Notes within the span still store concert pitch (`NOTE-1`).
+
+*Verify:* `python3 experiments/run.py --only OTT-1 FILE` checks `entityID` and `duration` on every
+`OttavaLineEventDefinition`.
+
+### PED-1 · Pedal lines (`PedalLineEventDefinition`)
+`Observed` · `fileVersion` 1.476–1.1456 (corpus) · fixture: — · check `PED-1` · repro: pending
+
+`PedalLineEventDefinition` (`position`, `duration`, `pedalLineType`, e.g. `kSustainPedal`) lives in
+`kInstrumentStaveStream` blocks.
+
+*Verify:* `python3 experiments/run.py --only PED-1 FILE` checks `pedalLineType` on every
+`PedalLineEventDefinition`.
 
 ---
 
@@ -1068,11 +1113,12 @@ no errors in `application.log`.
 *Verify:* shift a `DynamicGroupEventDefinition`'s `position` by `+1/2` in a score with dynamics (re-sorting
 the block's `events`), open in Dorico, and confirm the dynamic moves to the off-beat in the exported PDF.
 
-### DYN-2 · Dynamic group element payloads (`Immediate` and `Gradual`)
+### DYN-2 · Dynamic group element payloads (`Immediate`, `Gradual`, `Combined`, `Force`)
 `Observed` · `fileVersion` 1.476–1.1456 (S1, S2 and corpus) · fixture: — · check `DYN-2` · repro: pending
 
 `DynamicGroupEventDefinition` records appear in both `kInstrumentStaveStream` and `kVoiceStream` blocks.
-Each referenced `DynamicGroupElementDefinition` holds a `subElements` list containing:
+Each referenced `DynamicGroupElementDefinition` holds a `subElements` list containing one or more dynamic
+items relative to the group's start position:
 - `ImmediateChangeDynamicDefinition`: `position` (relative to the group), `intensity`
   (`steamVariantList:list: {int: family}, {optional int}, {bool: mezzo}, {optional int: count}` where family `0` =
   forte and `1` = piano; `mezzo = true` gives `mf`/`mp`, and `count` gives `f`/`ff`/`fff` or `p`/`pp`/`ppp`),
@@ -1082,9 +1128,26 @@ Each referenced `DynamicGroupElementDefinition` holds a `subElements` list conta
   `{int: 0}, {}, {bool: false}, {int: 1}` (f). The second value has not been seen set.
 - `GradualChangeDynamicDefinition`: `position`, `duration`, `type` (`kCrescOrDim`, `kMessaDiVoce`), `direction`
   (`kGradualDynamicUp` / `kGradualDynamicDown`), `hasNiente`, `showsPocoAPoco`, `hasFlaredEnd`, and `commonDef/subito`.
+- `CombinedDynamicDefinition`: `position`, `direction` (`kDown`, …), `startIntensity`, `endIntensity`, and
+  `commonDef/subito` (for markings such as `fp` (`kDown`, `1`, `1`), `ffp` (`kDown`, `2`, `1`), `fffp` (`kDown`, `3`, `1`)).
+- `ForceDynamicDefinition`: `position`, `type` (`kForceDynamicSfz`, `kForceDynamicFz`, `kForceDynamicRfz`),
+  `intensityLevel` (`1` = single `f`, `2` = double `ff`, e.g. `sfz`/`sffz`), and `commonDef/subito`.
 
 *Verify:* `python3 experiments/run.py --only DYN-2 FILE` inspects `subElements` of every
 `DynamicGroupElementDefinition`.
+
+### DYN-3 · Linked dynamic groups (`referencingEventIDs`)
+`Observed` (corpus `fileVersion` 1.476–1.1456) / `Confirmed` (commands in 6.2.40) · fixture: — · check `DYN-3` · repro: pending
+
+Several `DynamicGroupEventDefinition` events across staves within a flow can point to the same
+`DynamicGroupElementDefinition` (`dynamicGroupID == elementID`, scoped per flow table as in TREE-6). The element's `referencingEventIDs` holds a comma-separated list of the
+referencing `eventID`s (`len > 1` when linked across staves). *Observed in 6.2.40 command sweeps on F10:*
+`Edit.LinkElements` merged separate elements into one (`dynamicGroupID` updated, `referencingEventIDs` joined,
+the merged element deleted), `Edit.RemoveFromDynamicGroup` allocated separate elements and updated `eventID`s,
+and `Edit.GroupDynamicsTogether` updated `scoreSubElementID` inside `subElements`.
+
+*Verify:* `python3 experiments/run.py --only DYN-3 FILE` checks that `referencingEventIDs` on every referenced
+`DynamicGroupElementDefinition` lists the `DynamicGroupEventDefinition` event ids that point to it.
 
 ## 16. Playback data (`PLAY`)
 
@@ -1381,11 +1444,16 @@ to a `SlurElementDefinition`.
 | CHORD-5 | Confirmed | 6.2.40 | F08 | yes |
 | DYN-1 | Confirmed | 6.2.40 | — | pending |
 | DYN-2 | Observed | fileVersion 1.476–1.1456 | — | pending |
+| DYN-3 | Observed / Confirmed | fileVersion 1.476–1.1456; commands 6.2.40 | — | pending |
 | SLUR-1 | Observed | fileVersion 1.476–1.1456 | — | pending |
 | ART-1 | Observed | fileVersion 1.476–1.1456 | — | pending |
 | KEY-1 | Observed | fileVersion 1.476–1.1456 | F02, F08, F09, F10 | pending |
 | TEMPO-1 | Observed / Hypothesis | fileVersion 1.476–1.1456 | — | pending |
 | CLEF-1 | Observed | fileVersion 1.476–1.1456 | — | pending |
+| REP-1 | Observed | fileVersion 1.476–1.1456 | — | pending |
+| PAUSE-1 | Observed | fileVersion 1.476–1.1456 | — | pending |
+| OTT-1 | Observed | fileVersion 1.476–1.1456 | — | pending |
+| PED-1 | Observed | fileVersion 1.476–1.1456 | — | pending |
 | PLAY-1 | Observed / Confirmed | fileVersion 1.476–1.1456; experiments 6.2.40 | F08, F09 | yes |
 | CAT-1 | Observed | fileVersion 1.476–1.1456 | — | pending |
 | CAT-2 | Observed | fileVersion 1.476–1.1456 | — | pending |

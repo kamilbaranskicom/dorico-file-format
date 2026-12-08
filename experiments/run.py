@@ -584,7 +584,7 @@ def _(c):
     els = d.find("DynamicGroupElementDefinition")
     if not els:
         raise Skip("no DynamicGroupElementDefinition in this file")
-    imm = grad = 0
+    imm = grad = comb = force = 0
     for el in els:
         subs = d.child(el, "subElements")
         expect(subs is not None, "DynamicGroupElementDefinition without subElements")
@@ -596,7 +596,40 @@ def _(c):
             elif nm == "GradualChangeDynamicDefinition":
                 expect(d.get(sub, "direction") is not None, "GradualChangeDynamicDefinition without direction")
                 grad += 1
-    return "%d elements (%d immediate, %d gradual)" % (len(els), imm, grad)
+            elif nm == "CombinedDynamicDefinition":
+                expect(d.get(sub, "direction") is not None and d.get(sub, "startIntensity") is not None,
+                       "CombinedDynamicDefinition missing direction or startIntensity")
+                comb += 1
+            elif nm == "ForceDynamicDefinition":
+                expect(d.get(sub, "type") is not None and d.get(sub, "intensityLevel") is not None,
+                       "ForceDynamicDefinition missing type or intensityLevel")
+                force += 1
+    return "%d elements (%d immediate, %d gradual, %d combined, %d force)" % (len(els), imm, grad, comb, force)
+
+
+@check("DYN-3")
+def _(c):
+    d = c.doc()
+    if not d.find("DynamicGroupEventDefinition"):
+        raise Skip("no DynamicGroupEventDefinition in this file")
+    total_groups = linked = 0
+    for f in flows(d):
+        evs = d.find("DynamicGroupEventDefinition", f)
+        if not evs:
+            continue
+        by_el = {}
+        for e in evs:
+            by_el.setdefault(d.get(e, "dynamicGroupID"), set()).add(d.get(e, "eventID"))
+        els = {d.get(x, "elementID"): x for x in d.find("DynamicGroupElementDefinition", f)}
+        for gid, eids in by_el.items():
+            el = els.get(gid)
+            expect(el is not None, "dangling dynamicGroupID %r" % gid)
+            refs = {x.strip() for x in (d.get(el, "referencingEventIDs") or "").split(",") if x.strip()}
+            expect(eids <= refs, "dynamic element %s referencingEventIDs %s misses %s" % (gid, refs, eids - refs))
+            total_groups += 1
+            if len(eids) > 1:
+                linked += 1
+    return "%d dynamic groups (%d linked across multiple events)" % (total_groups, linked)
 
 
 @check("SLUR-1")
@@ -677,6 +710,60 @@ def _(c):
         expect(eids is not None and d.get(eids, "idForTransposingLayouts") is not None,
                "ClefEventDefinition without idForTransposingLayouts")
     return "%d clef events" % len(evs)
+
+
+@check("REP-1")
+def _(c):
+    d = c.doc()
+    markers = d.find("RepeatMarkerEventDefinition")
+    endings = d.find("RepeatEndingLineEventDefinition")
+    if not markers and not endings:
+        raise Skip("no repeat markers or endings in this file")
+    for m in markers:
+        st = d.get(m, "sectionType")
+        jq = d.child(m, "jumpTypeAndQualification")
+        jt = d.get(jq, "jumpType") if jq is not None else None
+        expect(st or jt, "RepeatMarkerEventDefinition %s missing sectionType and jumpType" % d.get(m, "eventID"))
+    for e in endings:
+        expect(Fraction(d.get(e, "duration") or "0") > 0, "RepeatEndingLineEventDefinition %s non-positive duration" % d.get(e, "eventID"))
+    return "%d repeat markers, %d endings" % (len(markers), len(endings))
+
+
+@check("PAUSE-1")
+def _(c):
+    d = c.doc()
+    evs = d.find("PauseEventDefinition")
+    if not evs:
+        raise Skip("no PauseEventDefinition in this file")
+    for e in evs:
+        pd = d.child(e, "pauseData")
+        expect(pd is not None and d.get(pd, "pauseType") is not None,
+               "PauseEventDefinition %s without pauseData/pauseType" % d.get(e, "eventID"))
+    return "%d pause events" % len(evs)
+
+
+@check("OTT-1")
+def _(c):
+    d = c.doc()
+    evs = d.find("OttavaLineEventDefinition")
+    if not evs:
+        raise Skip("no OttavaLineEventDefinition in this file")
+    for e in evs:
+        eid = d.get(e, "entityID") or ""
+        expect(eid.startswith("line.ottava."), "unexpected OttavaLineEventDefinition entityID %r" % eid)
+        expect(Fraction(d.get(e, "duration") or "0") > 0, "OttavaLineEventDefinition %s non-positive duration" % d.get(e, "eventID"))
+    return "%d ottava lines" % len(evs)
+
+
+@check("PED-1")
+def _(c):
+    d = c.doc()
+    evs = d.find("PedalLineEventDefinition")
+    if not evs:
+        raise Skip("no PedalLineEventDefinition in this file")
+    for e in evs:
+        expect(d.get(e, "pedalLineType") is not None, "PedalLineEventDefinition %s without pedalLineType" % d.get(e, "eventID"))
+    return "%d pedal lines" % len(evs)
 
 
 @check("TREE-3")
