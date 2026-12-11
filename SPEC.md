@@ -613,6 +613,11 @@ An underscore in the text (`z_sma`) is drawn as an elision slur.
 (`kDouble`, `kThick`, …). `propertyTable` may hide the time signature (`kTimeSignatureHide`). A barline
 was added by cloning an element and an event and linking them both ways.
 
+*Round trip (11.12.2026, fixture F10):* `kDouble`, `kThick` and `kFinal` written at bars 2, 3 and 4 (the bar's own
+division reused, or the element in force cloned with a hidden time signature; dorico-bridge `edit.set_barline`)
+were still there after Dorico opened and saved the copy (`dorico-bridge roundtrip`, plan
+`data/plans/roundtrip-marks-barlines.json`).
+
 ### BAR-2 · Bar-number changes
 `Confirmed` (reading) · 6.2.31/6.2.40 · fixture: F05 · check `BAR-2` · repro: pending
 
@@ -625,6 +630,10 @@ fields (including subordinate labels such as `0a`) matched the numbers in Dorico
 
 `RehearsalMarkEventDefinition` (`position`, `data/customSuffix`, for example `": INTRO"`). The letter or
 number is not stored; Dorico computes it. Changing `customSuffix` changed the printed suffix.
+
+*Round trip (11.12.2026, fixture F10):* new marks (a new event with `customSuffix` `": VERSE 1"` and
+`": CHORUS 1"`; dorico-bridge `edit.add_rehearsal_mark`) at bars 2 and 3 were kept when Dorico opened and saved
+the copy (`dorico-bridge roundtrip`).
 
 ### BRK-1 · Breaks belong to one layout
 `Confirmed` · write tests 6.2.31/6.2.40 · fixture: F05 · check `BRK-1` · repro: pending
@@ -1341,9 +1350,9 @@ to a `SlurElementDefinition`.
 | LYR-2 | Confirmed | 6.2.31 | F04 | pending |
 | LYR-3 | Hypothesis | — | F04 | pending |
 | LYR-4 | Observed | 6.2.31 | F04 | pending |
-| BAR-1 | Confirmed | 6.2.31 | F05 | pending |
+| BAR-1 | Confirmed | 6.2.31; round trip 11.12.2026 | F05, F10 | pending |
 | BAR-2 | Confirmed | 6.2.31, 6.2.40 | F05 | pending |
-| MARK-1 | Confirmed | 6.2.31 | F05 | pending |
+| MARK-1 | Confirmed | 6.2.31; round trip 11.12.2026 | F05, F10 | pending |
 | BRK-1 | Confirmed | 6.2.31, 6.2.40 | F05 | pending |
 | CUE-1 | Confirmed | 6.2.31, 6.2.40 | F06 | pending |
 | CUE-2 | Confirmed | 6.2.40 | F06 | pending |
