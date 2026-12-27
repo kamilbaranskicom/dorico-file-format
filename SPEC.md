@@ -37,6 +37,7 @@ counts as publicly reproduced when its check passes on a fixture in this reposit
 | **Fixtures F** | Minimal projects made from scratch for this repository; see [`fixtures/README.md`](fixtures/README.md). |
 | **Survey S2** | `experiments/survey.py` on 40 projects downloaded from a public website offering free Dorico scores (classical works, 1–15 flows), 4 December 2026: last saved by Dorico 6.0.22–6.2.40, `fileVersion` 1.1392–1.1456, with S1 and corpus K as baseline. Read-only checks only. Not published. |
 | **Sweep C1** | dorico-bridge `discover sweep` on fixture F10, 7 December 2026, Dorico Pro 6.2.40, macOS: 244 editing commands (no parameters, no dialog), each run once through the Remote Control API on a fresh copy that Dorico had saved first; the saved file before and after the command compared record by record. 80 commands changed the file, 139 ran without changing it, 25 did not run in their context. Results: [dorico-bridge `docs/commands-6.2.md`](https://github.com/kamilbaranskicom/dorico-bridge/blob/main/docs/commands-6.2.md). |
+| **Live tests T1** | dorico-lab recipes on copies of F10 and of private projects, 14–20 December 2026, Dorico Pro 6.2.40, macOS: one edit each through the Remote Control API, a dialog or a panel, then the saved files before and after compared record by record (section 20). Not published. |
 | **Survey S1** | `experiments/survey.py` on a private collection of 2 258 project files from many sources (macOS and Windows), 4 December 2026: 1 854 distinct projects, `fileVersion` 1.476 to 1.1456 (Dorico 1.x to 6.2.40), plus corpus K as baseline. Read-only checks only. Not published. Scanned again on 5 December 2026 (survey v5: library entity ids, LIB-4..LIB-7, LAY-9, PLAY-1; 2096 distinct projects with S2 and corpus K). |
 
 "Versions" below lists the `lastSavedVersion` values of the files a property was checked on. For write
@@ -1316,6 +1317,205 @@ blocks, pointing to a `SlurElementDefinition` (`elementID`, `referencingEventIDs
 *Verify:* `python3 experiments/run.py --only SLUR-1 FILE` resolves every `slurElementID` in `SlurEventDefinition`
 to a `SlurElementDefinition`.
 
+---
+
+## 20. Other notations and settings (`LINE`, `HARP`, `GLISS`, …)
+
+The entries of this section come from live editing tests in December 2026 (Dorico Pro 6.2.40, macOS): one thing done in Dorico on a copy of a
+project, the saved files before and after compared record by record. Each was done on at least two projects, as a rule F10 (or a project made
+from it) and a private one; what is said about values that Dorico refuses or ignores rests on these runs. The checks read the records in any
+file that has them. Repeat markers, fermatas, octave lines and pedal lines are described separately (REP-1, PAUSE-1, OTT-1, PED-1, in review).
+
+### LINE-1 · Horizontal and vertical lines (`HorizontalLineEventDefinition`, `VerticalLineEventDefinition`)
+`Observed` · 6.2.40 · fixture: — · check `LINE-1` · repro: pending
+
+A horizontal line lives in a `kInstrumentStaveStream` block: `position`, `duration`, `lineStyleEntityID` (`linestyle.solidLine`,
+`linestyle.wedgeSymmetricalThinThick`, …), `systemLine`, `startAttachmentType` / `endAttachmentType` (`kRhythmicPosition`, `kNote`,
+`kBarline`) and `fromNoteEventAndBlockInstanceIDs` / `toNoteEventAndBlockInstanceIDs` (`list: {int: eventID}, {int: blockInstanceID}`,
+both `-1` unless attached to noteheads). With noteheads the duration reaches the START of the last note, otherwise its end. A line across
+all staves is in the global time-base stream with `systemLine = true`. A vertical line lives in a `kVoiceStream` block with `duration = 0`,
+`startVoiceID`, `endVoiceID` and `lineStyleEntityID` (`linestyle.solidVerticalLine`, `linestyle.brace.left`). Position, text and end
+offsets are properties (`kHorizontalLinePlacement`, `kHorizontalLineText`, `kVerticalLineSide`, …).
+
+*Verify:* `python3 experiments/run.py --only LINE-1 FILE`: every line has a `lineStyleEntityID` starting with `linestyle.`; horizontal lines have both attachment types.
+
+### HARP-1 · Harp pedal diagrams (`HarpPedalEventDefinition`)
+`Observed` · 6.2.40 · fixture: — · check `HARP-1` · repro: pending
+
+In a `kInstrumentStaveStream` block, `duration = 0`. `pedalSettings` always holds the full state, seven fields `cPedal` … `bPedal`, each
+`kTop` (flat), `kMiddle` (natural) or `kBottom` (sharp), also when only one pedal was typed.
+
+*Verify:* `python3 experiments/run.py --only HARP-1 FILE`: all seven pedals are there, with one of the three values.
+
+### GLISS-1 · Glissando lines (`GlissandoLineEventDefinition`)
+`Observed` · 6.2.40 · fixture: — · check `GLISS-1` · repro: pending
+
+In a `kVoiceStream` block. The line is tied to its two notes by `fromNoteEventAndBlockInstanceIDs` and `toNoteEventAndBlockInstanceIDs`
+(`list: {int: eventID}, {int: blockInstanceID}`); `duration` is the distance between them. Dorico's lengthen and shorten commands leave it
+unchanged. Type: property `kGlissandoLineType` (`kFlatLine`, `kWavyLine`).
+
+*Verify:* `python3 experiments/run.py --only GLISS-1 FILE`: both note references are there and `duration` is positive.
+
+### ARP-1 · Arpeggio signs (`ArpeggioEventDefinition`)
+`Observed` · 6.2.40 · fixture: — · check `ARP-1` · repro: pending
+
+In a `kVoiceStream` block at the position of the chord, `duration = 0`, `startVoiceID`, `endVoiceID` and `arpeggioType`: `kUpArpeggio`,
+`kDownArpeggio`, `kNoArpeggio` (non-arpeggiate bracket), `kSlurArpeggio`.
+
+*Verify:* `python3 experiments/run.py --only ARP-1 FILE`: `arpeggioType` is one of the four values.
+
+### TRILL-1 · Trill intervals (`TrillEventDefinition`, `kTrillInterval`)
+`Observed` · 6.2.40 · fixture: — · check `TRILL-1` · repro: pending
+
+A trill is one event with a `duration`. Its interval is the property `kTrillInterval`, `list: {string: "1/4"}, {int: 2}`: the size as a
+fraction of the octave (`1/4` = 3 of 12 semitones, `5/12` = a fourth) and the number of scale steps. An interval that changes inside the
+trill is a further entry of the same property whose `context/propertyOffset` (`"0:2:1:0"`) gives the place; the event stays one.
+
+*Verify:* `python3 experiments/run.py --only TRILL-1 FILE`: every `kTrillInterval` value has the form `list: {string: …}, {int: …}`.
+
+### GRACE-1 · Grace notes (`GraceNoteEventDefinition`)
+`Observed` · 6.2.40 · fixture: — · check `GRACE-1` · repro: pending
+
+A record of its own in the `kVoiceStream` block, not a `NoteEventDefinition`: `position` of the note it belongs to, `duration = 0`,
+a negative `secondaryPosition` (`-1` for a single grace note), `pitch`, `notatedDuration`, `slashed`, `logicalStaveIDOverride`. Turning a note into a grace note gives it a new
+`eventID` and moves it to the start of the NEXT note.
+
+*Verify:* `python3 experiments/run.py --only GRACE-1 FILE`: `duration` is 0 and `pitch`, `notatedDuration` and `slashed` are there.
+
+### BREP-1 · Bar repeat regions (`GenerativeBarRepeatEventDefinition`)
+`Observed` · 6.2.40 · fixture: — · check `BREP-1` · repro: pending
+
+In a `kInstrumentStaveStream` block over whole bars: `numberOfBarsToRepeat` (`k1`, `k2`, …), `barGroupingMultiple` (`k1`, `k2`, …) and
+`numberBarsOnly` (`true` = only the bars are numbered, no repeat sign).
+
+*Verify:* `python3 experiments/run.py --only BREP-1 FILE`: the three fields are there and `duration` is positive.
+
+### SLASH-1 · Slash regions (`GenerativeSlashEventDefinition`)
+`Observed` · 6.2.40 · fixture: — · check `SLASH-1` · repro: pending
+
+In a `kInstrumentStaveStream` block: `position` and `duration` only; everything else is a property (`kGenerativeSlashRegionShowOtherVoices`,
+…). Splitting a region shortens the event and adds a second one for the rest. Slashes written as a **slash voice** are ordinary notes in the
+block of that voice, with no region event.
+
+*Verify:* `python3 experiments/run.py --only SLASH-1 FILE`: `duration` is positive.
+
+### FEEL-1 · Rhythmic feel (`RhythmicFeelEventDefinition`)
+`Observed` · 6.2.40 · fixture: — · check `FEEL-1` · repro: pending
+
+`feelEntityID` (`rhythmicfeel.swing.light`, `rhythmicfeel.swing.2_1_fixed`, `rhythmicfeel.straight`, with `.16ths` for sixteenths), `duration = 0`:
+it holds until the next one. In the global time-base stream it is for all players, in a `kInstrumentStaveStream` block for one instrument. Swing on a
+selected range is a pair: the feel at the start and an event with an empty `feelEntityID` at the end.
+
+*Verify:* `python3 experiments/run.py --only FEEL-1 FILE`: `feelEntityID` is empty or starts with `rhythmicfeel.`.
+
+### GTR-1 · Guitar techniques on notes
+`Observed` · 6.2.40 · fixture: — · check `GTR-1` · repro: pending
+
+Hammer-on, pull-off and tapping are the note property `kNoteGuitarTechnique` (`kHammerOn`, `kPullOff`, `kTap`, `kLeftHandTap`) on the note where the
+technique is heard, with a slur over the notes. `kNoteStringIndex` counts strings from 0 = the highest; `kNoteDead` is a muted note.
+Dorico does not refuse an unknown technique name sent by a command: it stores `kHammerOn`.
+
+*Verify:* `python3 experiments/run.py --only GTR-1 FILE`: every `kNoteGuitarTechnique` has one of the four values.
+
+### GTR-2 · Strings and tuning of a fretted instrument
+`Observed` · 6.2.40 · fixture: — · check `GTR-2` · repro: pending
+
+`instrument/frettedInstrumentData` in `scorePlayers`: `frettedInstrumentDataEntityID`, `tuning/name`, `tuning/stringTunings/stringTuning[n]`
+(`openPitchSpelling`, `openRationalMIDIPitch`; 0 = the highest string) and `strings/string[n]` (`startingFret`, `numberOfFrets`). A change
+that matches no factory tuning also adds a `FrettedInstrumentDataEntityDefinition` with a `.user.` id (LIB-4) to the library.
+
+*Verify:* `python3 experiments/run.py --only GTR-2 FILE`: as many `string` as `stringTuning` records, each with a numeric open pitch.
+
+### HARM-1 · Harmonics as note properties
+`Observed` · 6.2.40 · fixture: — · check `HARM-1` · repro: pending
+
+`kNoteHarmonicType` (`kNatural`, `kArtificial`) turns a note into a harmonic. `kNoteHarmonic` (`int`) is the partial of an artificial one;
+the look is `kNoteNaturalHarmonicStyle` (`kDiamondNotehead`, `kWhiteDiamondNotehead`, `kCircleAbove`) or `kNoteArtificialHarmonicStyle` (`kPinch`,
+`kSingleNoteheadStopped`, `kSingleNoteheadSounding`), and `kNoteShowHarmonicParenthesisedSoundingPitch`. The entries made by the popover have no `context`.
+A partial, node or string typed for a NATURAL harmonic (`nh p=3`, `n=2`, `s=3`) was not written to the file.
+
+*Verify:* `python3 experiments/run.py --only HARM-1 FILE`: `kNoteHarmonicType` is `kNatural` or `kArtificial`.
+
+### NOTE-7 · A tie to a note that does not follow directly (`kNoteTiedToEvent`)
+`Observed` · 6.2.40 · fixture: — · check `NOTE-7` · repro: pending
+
+An ordinary tie is one longer note (NOTE-3). Two notes of the same pitch with a gap between them, or in two voices, stay two events; the first has the
+property `kNoteTiedToEvent`, `list: {int: eventID}, {int: blockInstanceID}` of the second.
+
+*Verify:* `python3 experiments/run.py --only NOTE-7 FILE`: the event named by every `kNoteTiedToEvent` exists.
+
+### NOTE-8 · Fractional pitch
+`Observed` · 6.2.40 · fixture: — · check `NOTE-8` · repro: pending
+
+In a tonality system other than 12-EDO `pitch` is a fraction: `119/2` is a quarter tone below 60. In 24-EDO an accidental chosen by its
+id can also leave one `kNoteAccidentalOverride` entry per layout (value `accidental.24et.western.…`). A reader must not parse `pitch` as an integer.
+
+*Verify:* `python3 experiments/run.py --only NOTE-8 FILE`: `pitch` of every note is a number or a fraction.
+
+### DIV-1 · Divisi (`DivisiEventDefinition`)
+`Observed` · 6.2.40 · fixture: — · check `DIV-1` · repro: pending
+
+In a `kInstrumentStaveStream` block, `duration = 0`: holds until the next one. `sections` has the lists `soloists`, `sections`, `soloistGroups`, `sectionsGroups`
+(each part with a `label`) and `groupNameVisibility` / `sectionNumberVisibility` (`kFollowOptions`, `kShow`, `kHide`). The return to unison is the
+same event with all four lists empty. The notes of each part are in voice blocks of their own.
+
+*Verify:* `python3 experiments/run.py --only DIV-1 FILE`: the four lists and the two visibility fields are there.
+
+### COND-1 · Condensing changes (`CondensingChangeEventDefinition`)
+`Observed` · 6.2.40 · fixture: — · check `COND-1` · repro: pending
+
+In the global time-base stream, for one layout (`layoutIDWithFrameChainID`). `perGroupChangeData/groupData` has one record per group: `groupID` (the players' ids,
+`7,8`), `forcedAllocation/type` (`kDoNotCondense`, `kForcedAllocation`) with `staves/stave/upStem|downStem/playerIdx`, and `optionsChange/overrides`. A change in the
+middle of a system is in the file, but the exported PDF shows it only from the next system.
+
+*Verify:* `python3 experiments/run.py --only COND-1 FILE`: every `groupData` has a `groupID` and a `forcedAllocation`.
+
+### SPC-1 · Note spacing changes (`NoteSpacingChangeEventDefinition`)
+`Observed` · 6.2.40 · fixture: — · check `SPC-1` · repro: pending
+
+In the global time-base stream, for one layout. Each option is a property pair: `kNoteSpacing<Name>NewValue` for a new value, `kNoteSpacing<Name>Reset` (`null`) for the return to
+the layout's options, with `<Name>` = `CrotchetSize`, `CustomRatio`, `FloorSize`, `GraceNoteSpacingScale`, `CueNoteSpacingScale`, `GenerateSpacingRodsForLyrics`.
+
+*Verify:* `python3 experiments/run.py --only SPC-1 FILE`: `layoutIDWithFrameChainID` is there (the check has not been run on a file with one yet; the fields come from compared saves).
+
+### MARK-2 · Markers and comments
+`Observed` · 6.2.40 · fixture: — · check `MARK-2` · repro: pending
+
+`MarkerEventDefinition` (global time-base stream): text in the property `kMarkerText`; `timePosition` in seconds as well as `position`, which follows from the tempo.
+`CommentEventDefinition` (staff stream): `commentText`, `author`, `authorInitials`. **Privacy:** the author comes from the settings of the program, so a project
+with comments names the person who wrote them.
+
+*Verify:* `python3 experiments/run.py --only MARK-2 FILE`: every marker has a `timePosition`, every comment an `author` field (run on markers; not yet on a file with a comment).
+
+### TEMPO-2 · `flags` of an immediate tempo
+`Observed` · 6.2.40 · fixture: — · check `TEMPO-2` · repro: pending
+
+`ImmediateTempoChangeEventDefinition/data/flags` is a sum: 1 = text shown, 2 = metronome mark shown, 4 = metronome mark in parentheses, 8 = "ca.". 0 = a hidden tempo.
+A range (`q=96-112`) is `tempoValue` + `tempoValueRange`. "meno mosso" is written with `relativePercent` 110, the same as "più mosso" (Dorico 6.2.40).
+
+*Verify:* `python3 experiments/run.py --only TEMPO-2 FILE`: `flags` is an integer from 0 to 15.
+
+### TREE-8 · Properties that are always global
+`Observed` · 6.2.40 · fixture: — · check none · repro: pending
+
+Not every property can be local. With the Properties panel set to Local (TREE-3), these are still written without a layout: playback
+(`kEventMuted`, play offsets, `kNoteVelocity`), `kNoteEndHasLVTie`, `kNoteHarmonicType`, jazz articulations, notehead brackets, hidden notehead, stem and rhythm dot; the interval and playback of a trill;
+almost all properties of a cue; text, placement and direction of a line. Fields outside `propertyTable` (tempo `data`, rehearsal mark `data`) have no layout at all. The reverse holds for five properties of a
+system break (`kHideSystemicBarline`, `kGlobalSpaceSizeChange`, `kWaitForSystemBreak`, `kForcedStaffLabelLength`, `kForcedPlayerGroupLabelVisibility`): always for the open layout.
+
+### PRINT-1 · Print settings are in `workspace.xml`
+`Observed` · 6.2.40 · fixture: — · check none · repro: pending
+
+`supplementary_data/workspace/workspace.xml`, not `score.dtn`: `layoutprintoptions/printoptions/<Name>/value` per layout (`layoutid`), with `<Name>` = `JobType`, `PageOrientation`, `PageRange`, `GraphicFormat`,
+`GraphicResolution`, `Scaling`, `CropMarks`, `Border`, `Watermark`, … The full set is written at the first real change; before that a project has none. "View options" is also stored in
+`scoreOptions/viewOptions/hideViewOptionsWhenPrinting`.
+
+### PROOF-1 · Proofreading state
+`Observed` · 6.2.40 · fixture: — · check none · repro: pending
+
+Two files beside `score.dtn`: `supplementary_data/proofing/filter.xml`, the 20 categories with `checked`, and `supplementary_data/proofing/suppressions.xml`, the ignored issues (kind, position, event ids).
+Because the filter travels with the project, an empty list in the panel can mean an active filter, not a clean score.
+
 ## Property index
 
 | ID | Status | Versions | Fixture | Repro |
@@ -1421,13 +1621,35 @@ to a `SlurElementDefinition`.
 | CMD-5 | Observed | 6.2.40 | F10 | yes |
 | CMD-6 | Observed | 6.2.40 | F10 | yes |
 | CMD-7 | Observed / Hypothesis | 6.2.40 | F10 | yes |
+| LINE-1 | Observed | 6.2.40 | — | pending |
+| HARP-1 | Observed | 6.2.40 | — | pending |
+| GLISS-1 | Observed | 6.2.40 | — | pending |
+| ARP-1 | Observed | 6.2.40 | — | pending |
+| TRILL-1 | Observed | 6.2.40 | — | pending |
+| GRACE-1 | Observed | 6.2.40 | — | pending |
+| BREP-1 | Observed | 6.2.40 | — | pending |
+| SLASH-1 | Observed | 6.2.40 | — | pending |
+| FEEL-1 | Observed | 6.2.40 | — | pending |
+| GTR-1 | Observed | 6.2.40 | — | pending |
+| GTR-2 | Observed | 6.2.40 | — | pending |
+| HARM-1 | Observed | 6.2.40 | — | pending |
+| NOTE-7 | Observed | 6.2.40 | — | pending |
+| NOTE-8 | Observed | 6.2.40 | — | pending |
+| DIV-1 | Observed | 6.2.40 | — | pending |
+| COND-1 | Observed | 6.2.40 | — | pending |
+| SPC-1 | Observed | 6.2.40 | — | pending |
+| MARK-2 | Observed | 6.2.40 | — | pending |
+| TEMPO-2 | Observed | 6.2.40 | — | pending |
+| TREE-8 | Observed | 6.2.40 | — | pending |
+| PRINT-1 | Observed | 6.2.40 | — | pending |
+| PROOF-1 | Observed | 6.2.40 | — | pending |
 
 ## Open questions
 
 - What the header bytes (ENC-1) and the `z` field (ENC-7) mean, and how `T` is chosen (ENC-5, ENC-6).
 - `enginedata` (audio engine state).
 - When Dorico writes the XML variant (CONT-7), and which Dorico versions match `fileVersion` 1.476–1.1301.
-- Payloads of dynamics, slurs, slash regions, chord symbols, key signatures, tempo.
+- Fixtures for section 20: no fixture has lines, harp pedals, glissandi, guitar techniques, divisi or condensing changes yet.
 - Several flows; several block instances per stream (TIME-3).
 - Whether writing every kind of layout option directly is safe.
 - Commands that act on dynamics (grouping, linking, intensity) changed the dynamic group records

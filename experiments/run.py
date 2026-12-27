@@ -850,6 +850,227 @@ def _(c):
     return "%d slots" % n
 
 
+# ------------------------------------------------------------------------------------------- other notations (section 20)
+
+def records_of(c, *kinds):
+    """Records of these kinds, or SKIP."""
+    out = [e for k in kinds for e in c.doc().find(k)]
+    if not out:
+        raise Skip("no %s in this file" % " / ".join(kinds))
+    return out
+
+
+def entries_of(c, name):
+    """[(owner record, value)] of every propertyTable entry of this type, or SKIP."""
+    d, out = c.doc(), []
+    for x in d.walk():
+        t = d.child(x, "propertyTable")
+        es = d.child(t, "entries") if t is not None else None
+        for e in d.children(es) if es is not None else []:
+            if d.get(e, "propertyType") == name:
+                out.append((x, d.get(e, "value") or ""))
+    if not out:
+        raise Skip("no %s in this file" % name)
+    return out
+
+
+def long_enough(d, e):
+    expect(Fraction(d.get(e, "duration") or "0") > 0, "%s %s: duration not positive" % (d.name(e), d.get(e, "eventID")))
+
+
+@check("LINE-1")
+def _(c):
+    d = c.doc()
+    evs = records_of(c, "HorizontalLineEventDefinition", "VerticalLineEventDefinition")
+    for e in evs:
+        expect((d.get(e, "lineStyleEntityID") or "").startswith("linestyle."), "line %s: style %r" % (d.get(e, "eventID"), d.get(e, "lineStyleEntityID")))
+        if d.name(e).startswith("Horizontal"):
+            for k in ("startAttachmentType", "endAttachmentType"):
+                expect(d.get(e, k) in ("kRhythmicPosition", "kNote", "kBarline"), "line %s: %s %r" % (d.get(e, "eventID"), k, d.get(e, k)))
+    return "%d lines" % len(evs)
+
+
+@check("HARP-1")
+def _(c):
+    d = c.doc()
+    evs = records_of(c, "HarpPedalEventDefinition")
+    for e in evs:
+        s = d.child(e, "pedalSettings")
+        for p in "cdefgab":
+            v = d.get(s, p + "Pedal") if s is not None else None
+            expect(v in ("kTop", "kMiddle", "kBottom"), "diagram %s: %sPedal %r" % (d.get(e, "eventID"), p, v))
+    return "%d diagrams" % len(evs)
+
+
+@check("GLISS-1")
+def _(c):
+    d = c.doc()
+    evs = records_of(c, "GlissandoLineEventDefinition")
+    for e in evs:
+        long_enough(d, e)
+        expect(d.get(e, "fromNoteEventAndBlockInstanceIDs") and d.get(e, "toNoteEventAndBlockInstanceIDs"), "glissando %s without its notes" % d.get(e, "eventID"))
+    return "%d glissandi" % len(evs)
+
+
+@check("ARP-1")
+def _(c):
+    d = c.doc()
+    evs = records_of(c, "ArpeggioEventDefinition")
+    for e in evs:
+        expect(d.get(e, "arpeggioType") in ("kUpArpeggio", "kDownArpeggio", "kNoArpeggio", "kSlurArpeggio"), "arpeggioType %r" % d.get(e, "arpeggioType"))
+    return "%d arpeggio signs" % len(evs)
+
+
+@check("TRILL-1")
+def _(c):
+    vals = entries_of(c, "kTrillInterval")
+    for _e, v in vals:
+        expect(re.match(r'^list: \{string: "-?\d+(/\d+)?"\}, \{int: -?\d+\}$', v), "kTrillInterval %r" % v)
+    return "%d intervals" % len(vals)
+
+
+@check("GRACE-1")
+def _(c):
+    d = c.doc()
+    evs = records_of(c, "GraceNoteEventDefinition")
+    for e in evs:
+        expect(d.get(e, "duration") == "0", "grace note %s: duration %r" % (d.get(e, "eventID"), d.get(e, "duration")))
+        expect(all(d.get(e, k) is not None for k in ("pitch", "notatedDuration", "slashed")), "grace note %s: a field is missing" % d.get(e, "eventID"))
+    return "%d grace notes" % len(evs)
+
+
+@check("BREP-1")
+def _(c):
+    d = c.doc()
+    evs = records_of(c, "GenerativeBarRepeatEventDefinition")
+    for e in evs:
+        long_enough(d, e)
+        expect(all(d.get(e, k) for k in ("numberOfBarsToRepeat", "barGroupingMultiple", "numberBarsOnly")), "bar repeat %s: a field is missing" % d.get(e, "eventID"))
+    return "%d regions" % len(evs)
+
+
+@check("SLASH-1")
+def _(c):
+    evs = records_of(c, "GenerativeSlashEventDefinition")
+    for e in evs:
+        long_enough(c.doc(), e)
+    return "%d regions" % len(evs)
+
+
+@check("FEEL-1")
+def _(c):
+    d = c.doc()
+    evs = records_of(c, "RhythmicFeelEventDefinition")
+    for e in evs:
+        v = d.get(e, "feelEntityID") or ""
+        expect(not v or v.startswith("rhythmicfeel."), "feelEntityID %r" % v)
+    return "%d feels" % len(evs)
+
+
+@check("GTR-1")
+def _(c):
+    vals = entries_of(c, "kNoteGuitarTechnique")
+    for _e, v in vals:
+        expect(re.search(r'"(kHammerOn|kPullOff|kTap|kLeftHandTap)"', v), "kNoteGuitarTechnique %r" % v)
+    return "%d notes" % len(vals)
+
+
+@check("GTR-2")
+def _(c):
+    d, n = c.doc(), 0
+    for f in d.find("frettedInstrumentData", d.child(d.root, "scorePlayers")):
+        t, s = d.find("stringTuning", f), d.find("string", f)
+        if not t and not s:
+            continue
+        expect(len(t) == len(s), "%d tunings, %d strings" % (len(t), len(s)))
+        for x in t:
+            Fraction(d.get(x, "openRationalMIDIPitch"))
+        n += 1
+    if not n:
+        raise Skip("no fretted instrument in this file")
+    return "%d instruments" % n
+
+
+@check("HARM-1")
+def _(c):
+    vals = entries_of(c, "kNoteHarmonicType")
+    for _e, v in vals:
+        expect(re.search(r'"(kNatural|kArtificial)"', v), "kNoteHarmonicType %r" % v)
+    return "%d harmonics" % len(vals)
+
+
+@check("NOTE-7")
+def _(c):
+    d = c.doc()
+    vals = entries_of(c, "kNoteTiedToEvent")
+    ids = {d.get(x, "eventID") for x in d.walk() if d.child(x, "eventID") is not None}
+    for _e, v in vals:
+        m = re.match(r"^list: \{int: (\d+)\}, \{int: \d+\}$", v)
+        expect(m and m.group(1) in ids, "kNoteTiedToEvent %r" % v)
+    return "%d ties" % len(vals)
+
+
+@check("NOTE-8")
+def _(c):
+    d = c.doc()
+    evs = records_of(c, "NoteEventDefinition")
+    n = sum(Fraction(d.get(e, "pitch")).denominator != 1 for e in evs)
+    return "%d notes, %d with a fractional pitch" % (len(evs), n)
+
+
+@check("DIV-1")
+def _(c):
+    d = c.doc()
+    evs = records_of(c, "DivisiEventDefinition")
+    for e in evs:
+        s = d.child(e, "sections")
+        expect(s is not None and all(d.child(s, k) is not None for k in ("soloists", "sections", "soloistGroups", "sectionsGroups")), "divisi %s: a list is missing" % d.get(e, "eventID"))
+        expect(d.get(s, "groupNameVisibility") and d.get(s, "sectionNumberVisibility"), "divisi %s: visibility is missing" % d.get(e, "eventID"))
+    return "%d changes" % len(evs)
+
+
+@check("COND-1")
+def _(c):
+    d = c.doc()
+    evs = records_of(c, "CondensingChangeEventDefinition")
+    for e in evs:
+        for g in d.find("groupData", e):
+            expect(d.get(g, "groupID") and d.child(g, "forcedAllocation") is not None, "condensing change %s: incomplete group" % d.get(e, "eventID"))
+    return "%d changes" % len(evs)
+
+
+@check("SPC-1")
+def _(c):
+    evs = records_of(c, "NoteSpacingChangeEventDefinition")
+    for e in evs:
+        expect(c.doc().get(e, "layoutIDWithFrameChainID"), "spacing change without a layout")
+    return "%d changes" % len(evs)
+
+
+@check("MARK-2")
+def _(c):
+    d = c.doc()
+    evs = records_of(c, "MarkerEventDefinition", "CommentEventDefinition")
+    for e in evs:
+        k = "timePosition" if d.name(e).startswith("Marker") else "author"
+        expect(d.child(e, k) is not None, "%s %s without %s" % (d.name(e), d.get(e, "eventID"), k))
+    return "%d markers and comments" % len(evs)
+
+
+@check("TEMPO-2")
+def _(c):
+    d, n = c.doc(), 0
+    for e in records_of(c, "ImmediateTempoChangeEventDefinition"):
+        data = d.child(e, "data")
+        v = d.get(data, "flags") if data is not None else None
+        if v is not None:
+            expect(v.isdigit() and int(v) < 16, "flags %r" % v)
+            n += 1
+    if not n:
+        raise Skip("no tempo with flags in this file")
+    return "%d tempo marks" % n
+
+
 # ------------------------------------------------------------------------------------------- write experiments
 
 def rewrite(src, out, replace):
