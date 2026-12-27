@@ -3,8 +3,10 @@
 An independent technical specification of the Steinberg Dorico project file format (`.dorico`,
 `score.dtn`, `scorelibrary.dtn`), with the experiments and minimal test files needed to check it.
 
-Dorico's format is undocumented and changes between releases. This repository records what is known about
-it in a form that can be **checked again** on any Dorico version:
+Dorico's format is undocumented and changes between releases. Steinberg does not offer it as an interchange format
+and makes no promise that software reading it keeps working in later versions (MusicXML is the supported way to
+move music between programs). This repository records what is known about it in a form that can be **checked
+again** on any Dorico version:
 
 - every property has a **verification method**;
 - every property says whether it is **Confirmed** by experiment, only **Observed**, or a **Hypothesis**;
@@ -63,7 +65,7 @@ check passes on a fixture it is marked `repro: pending` in SPEC.md.
 
 | Dorico | OS | Checked | Result |
 |---|---|---|---|
-| Pro 6.1.10 – 6.2.40 | macOS | properties, fixtures F02, F08 | see SPEC.md |
+| Pro 6.1.10 – 6.2.40 | macOS | properties, fixtures F02, F08, F09, F10 | see SPEC.md |
 | 1.x – 6.2.40 (`fileVersion` 1.476 – 1.1456) | macOS, Windows | read-only checks on 1 854 projects (`experiments/survey.py`) | encoding (ENC) unchanged; container differences in CONT-1/2/3/7 |
 | 6.x | Windows | write tests **wanted** | |
 | 5.x | any | write tests **wanted** | |
@@ -82,7 +84,8 @@ adds a row here.
    python3 experiments/run.py ~/Documents/Dorico/*.dorico
    ```
 2. **Half an hour:** build a missing fixture by following its recipe in
-   [`fixtures/README.md`](fixtures/README.md) (F01, F03–F07 are not built yet) and open a pull request.
+   [`fixtures/README.md`](fixtures/README.md) (F01, F03–F07 are not built yet; F04 already has a build script in
+   `fixtures/build/`) and open a pull request.
 3. **With some Python:** pick a property marked `repro: pending` in SPEC.md and add the check or fixture it
    needs; see [CONTRIBUTING.md](CONTRIBUTING.md) and issues labelled
    [good first issue](https://github.com/kamilbaranskicom/dorico-file-format/issues?q=is%3Aissue+is%3Aopen+label%3A%22good+first+issue%22).
