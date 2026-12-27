@@ -1387,7 +1387,7 @@ to a `SlurElementDefinition`.
 The entries of this section come from live editing tests in December 2026 (Dorico Pro 6.2.40, macOS): one thing done in Dorico on a copy of a
 project, the saved files before and after compared record by record. Each was done on at least two projects, as a rule F10 (or a project made
 from it) and a private one; what is said about values that Dorico refuses or ignores rests on these runs. The checks read the records in any
-file that has them. Repeat markers, fermatas, octave lines and pedal lines are described separately (REP-1, PAUSE-1, OTT-1, PED-1, in review).
+file that has them. Repeat markers, fermatas, octave lines and pedal lines are described separately (REP-1, PAUSE-1, OTT-1, PED-1).
 
 ### LINE-1 · Horizontal and vertical lines (`HorizontalLineEventDefinition`, `VerticalLineEventDefinition`)
 `Observed` · 6.2.40 · fixture: — · check `LINE-1` · repro: pending
