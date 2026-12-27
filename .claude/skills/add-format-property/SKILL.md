@@ -7,8 +7,10 @@ description: Add a new property to the Dorico file-format spec from a finding (t
 
 1. **State one claim** that a check can test: a path, a value, a relation ("`kCueOctaveShift` int -1 shows
    the cue an octave lower"). Split compound findings into several properties.
-2. **Pick the ID**: section prefix (CONT, ENC, TREE, MAP, TIME, NOTE, LYR, BAR, MARK, BRK, CUE, PT, PLY,
-   KIT, LAY, LIB; a new prefix only for a new area) and the next free number. Never reuse IDs.
+2. **Pick the ID**: the section prefix already used in SPEC.md for that area (`grep -o '^### [A-Z]*-'
+   SPEC.md | sort -u` lists them: CONT, ENC, TREE, MAP, TIME, NOTE, LYR, BAR, MARK, BRK, CUE, PT, PLY, KIT,
+   LAY, LIB, CHORD, DYN, LINE, HARP, ...; a new prefix only for a new area) and the next free number. Never
+   reuse IDs.
 3. **Write the entry** in its section, shaped like its neighbours:
    - heading `### ID · claim`;
    - status line: `` `Hypothesis` · <versions> · fixture: <F..> · check `ID` · repro: pending ``;
