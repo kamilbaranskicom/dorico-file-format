@@ -1,0 +1,36 @@
+{
+ "checks": [
+  {
+   "name": "spec",
+   "os": [
+    "linux",
+    "macos",
+    "windows"
+   ],
+   "python": "3.12",
+   "on": {
+    "push": [
+     "main"
+    ],
+    "pull_request": true
+   },
+   "steps": [
+    "python experiments/run.py --fixtures"
+   ]
+  },
+  {
+   "name": "contribution",
+   "os": [
+    "linux"
+   ],
+   "python": "3.12",
+   "on": {
+    "pull_request": true
+   },
+   "steps": [
+    "pip install --quiet git+https://github.com/kamilbaranskicom/dorico-bridge",
+    "dorico-bridge contribute --check-only --repo . --base \"origin/$KBCI_BASE_REF\""
+   ]
+  }
+ ]
+}
